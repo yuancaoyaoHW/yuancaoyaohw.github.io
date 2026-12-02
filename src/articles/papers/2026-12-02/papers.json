@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-02",
+  "title": "2026-12-02 论文精选",
+  "lede": "今日主线仍是长上下文的显存账：稀疏注意力的 index 状态、混合模型的循环状态、常驻 KV 分别被解耦、压缩与重编码；推理侧则把调频、投机与 CPU-GPU 划分都当成调度问题来解。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 1098
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "5 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "2 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "5 篇推荐",
+      "papers": [
+        {
+          "title": "IndexServe: Disaggregating the Indexer as a Service for Efficient Sparse-Attention LLM Serving",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-01",
+          "authors": "Yuzheng Wang, Yilong Luo, Junhao Hu, Tiancheng Hu, Wenbo Wu, Wenpin Jiao, Zhongzhe Hu, Tao Xie",
+          "institutions": "Peking University, Huawei Technologies, TLAIC",
+          "abstract": "稀疏注意力只对少量历史 token 做注意力计算，但用于给全部历史 token 打分的 indexer 仍需要随序列长度线性增长的 HBM 存储。在长上下文服务中，index 状态的内存需求在很低并发下就会耗尽显存，压缩 batch size 并拖低吞吐。作者提出 IndexServe，把 indexer 的 HBM 存储与选择计算从原推理引擎中解耦为独立服务：关键洞察是索引选择不需要模型权重，因此一个单独的索引服务可以为多个推理实例池化索引内存与算力。难点在于远端选择落在每个稀疏注意力层的关键路径上，且共享服务要处理长度动态增长的索引。IndexServe 用设备间直接通信与图兼容运行时压低远端选择开销，并引入 PagedIndex 与长度感知动态调度实现跨实例的索引分配与调度。最终把最后一个随上下文增长的状态从引擎显存中移除，从而容纳更大 batch 与更高吞吐。",
+          "contributions": [
+            "把稀疏注意力的 indexer 从推理引擎中拆分出来，做成跨实例共享的独立服务，池化索引内存与选择算力。",
+            "用设备间直接通信（D2D）加图兼容运行时，把远端索引选择压到每层关键路径可接受的开销内。",
+            "提出 PagedIndex 页式索引与长度感知动态调度，解决共享服务中索引长度动态增长的分配与调度问题。"
+          ],
+          "conclusions": [
+            "解耦后引擎显存中不再有随上下文增长的状态，长上下文场景可显著增大 batch。",
+            "在 Ascend A3 平台上，IndexServe 的峰值输出吞吐达到 vLLM、SGLang 与 ECHO 的 2.46-10.35 倍。"
+          ],
+          "experiments": [
+            "在 Ascend A3 上用 DeepSeek-V3.2 与 GLM-5.1 评测，峰值输出吞吐为 vLLM/SGLang/ECHO 的 2.46-10.35 倍。",
+            "低并发长上下文场景下，原引擎因 index 状态占满 HBM 而无法扩大 batch，解耦后 batch 与吞吐同时提升。",
+            "跨实例共享索引服务可分摊内存与计算，单实例的索引状态不再随并发请求数线性叠加。"
+          ],
+          "significance": "首次指出稀疏注意力自身引入的 index 状态才是长上下文显存瓶颈，并给出可工程化的解耦方案。",
+          "arxivUrl": "https://arxiv.org/abs/2611.41127",
+          "pdfUrl": "https://arxiv.org/pdf/2611.41127.pdf",
+          "index": 1,
+          "takeaway": "稀疏注意力的 index 状态才是长上下文显存瓶颈，解耦成共享服务后吞吐提升 2.46-10.35 倍。",
+          "keyExperiment": "Ascend A3 上对 DeepSeek-V3.2/GLM-5.1，峰值输出吞吐为 vLLM、SGLang、ECHO 的 2.46-10.35 倍。"
+        },
+        {
+          "title": "PrefixChain: Compact Prefix Caching for Hybrid LLMs",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-01",
+          "authors": "Genglin Wang, Wangsong Yin, Liekang Zeng, Yeerzhati Abudunuer, Haoxuan Xu, Zhenyu Yan, Guoliang Xing",
+          "institutions": "The Chinese University of Hong Kong, Peking University, HKUST",
+          "abstract": "混合 LLM 用线性注意力层加全注意力层来约束长上下文推理的显存增长：线性注意力层把历史压缩成固定大小的循环状态，而不是增长的 KV cache。但循环状态是原地覆写，前缀缓存要回滚就必须反复保存体积庞大的状态检查点，形成严重的容量瓶颈。作者观察到相邻循环状态之间冗余极强——每一步都是先衰减旧状态再叠加增量更新，于是借鉴视频帧间编码，把检查点组织成由锚点 I-state 与低秩残差 P-state 构成的闭环链，并按离线读出误差分析为每个 head 分配秩。在线服务时，按层分组的编码被异步流水到前向路径之外，多步链在单个融合 GPU kernel 中重建，并与 KV cache 协同做依赖感知的驱逐。",
+          "contributions": [
+            "把循环状态检查点按视频帧间编码的思路组织成 I-state 锚点加低秩 P-state 残差的闭环链，按 head 分配秩。",
+            "层分组编码异步流水到前向路径之外，多步链在单个融合 GPU kernel 内一次重建。",
+            "与 KV cache 联合做依赖感知驱逐，统一管理两种状态的内存预算。"
+          ],
+          "conclusions": [
+            "在三种混合 LLM、四类负载上，检查点体积缩小 31.3-55.7 倍且质量损失可忽略。",
+            "相对 SGLang、vLLM、Marconi 等系统，平均 TTFT 最多降低 5.03 倍，在线编码开销很低。"
+          ],
+          "experiments": [
+            "在三种混合 LLM 与四类工作负载上，检查点压缩 31.3-55.7 倍，质量几乎无损。",
+            "平均首 token 延迟相对 SGLang、vLLM、Marconi 最多改善 5.03 倍。",
+            "异步编码放在前向路径之外，在线编码开销保持在低水平，不拖慢正常解码。"
+          ],
+          "significance": "把视频编码的帧间预测思想迁移到线性注意力循环状态的检查点压缩，解决混合 LLM 前缀缓存的空间瓶颈。",
+          "arxivUrl": "https://arxiv.org/abs/2611.40264",
+          "pdfUrl": "https://arxiv.org/pdf/2611.40264.pdf",
+          "index": 2,
+          "takeaway": "循环状态检查点压缩 31.3-55.7 倍，混合 LLM 前缀缓存 TTFT 最多改善 5.03 倍。",
+          "keyExperiment": "三种混合 LLM、四类负载下检查点缩小 31.3-55.7 倍，平均 TTFT 最多降低 5.03 倍。"
+        },
+        {
+          "title": "KVSeal: Serving Long-Context LLMs with Losslessly Compressed KV Caches",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-01",
+          "authors": "Hangyu Liang, Zeyu Mi",
+          "institutions": "Shanghai Jiao Tong University (IPADS)",
+          "abstract": "长上下文让 KV cache 而非模型权重成为主要服务成本：缓存随上下文线性增长，且每个解码步都要把它整体重读一遍。驱逐、稀疏注意力与低比特量化虽能压缩这份开销，却改变了注意力看到的条目或其数值，短 prompt 上成立的精度在长上下文任务上可能崩塌。无损压缩能保留每一个原始 K/V 比特，此前多用于压缩静态权重或减少 worker 间的 KV 传输；要用在常驻 KV 上，则需要在线压缩分页、按请求独立管理，并在解码注意力中直接可用。作者提出 KVSeal，利用 BF16 KV 指数高度集中的特性，设计定长编码加有限逃逸存储的无损分页格式：每页自带编码值与逃逸记录，可独立存储、逐比特重建并被注意力消费；压缩感知的页面生命周期同时管理原始页与压缩页，解码时注意力混合读取两种格式并就地重建。",
+          "contributions": [
+            "利用 BF16 KV 指数分布高度集中的特性，设计定长码加有界逃逸存储的无损页格式，逐比特可还原。",
+            "每个压缩页自带编码值与逃逸记录，可独立存储、独立重建，并被解码注意力直接消费。",
+            "提出压缩感知的分页生命周期，在线管理原始页与压缩页，解码时混合读取两种格式。"
+          ],
+          "conclusions": [
+            "常驻 KV 达到约 1.3 倍压缩率，且不损失任何精度。",
+            "解码注意力相对 FlashAttention-2 最多快 1.27 倍，端到端解码相对原生 vLLM 最多快 1.19 倍。"
+          ],
+          "experiments": [
+            "常驻 KV cache 压缩率约 1.3 倍，精度与未压缩完全一致。",
+            "解码注意力相对 FlashAttention-2 提速最多 1.27 倍。",
+            "相对原生 vLLM，端到端解码吞吐最多提升 1.19 倍。"
+          ],
+          "significance": "把无损压缩从权重与传输场景推进到常驻 KV 分页，为「不能牺牲精度」的长上下文服务提供了第三条路。",
+          "arxivUrl": "https://arxiv.org/abs/2611.40469",
+          "pdfUrl": "https://arxiv.org/pdf/2611.40469.pdf",
+          "index": 3,
+          "takeaway": "常驻 KV 无损压缩 1.3 倍，解码注意力快 1.27 倍、端到端快 1.19 倍且精度零损失。",
+          "keyExperiment": "约 1.3 倍常驻 KV 压缩率，解码注意力相对 FlashAttention-2 最多快 1.27 倍。"
+        },
+        {
+          "title": "AdaptShift: Reducing GPU Energy in LLM Serving under Changing Loads and Variable Clock Transition Delays",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-01",
+          "authors": "Yunfan Cui, Kaixuan Zhang, Shuhao Zhang, Jiaqi Shi, Shiyou Qian, Luping Wang, Jian Cao, Guangtao Xue, Cheng Huang, Guodong Yang, Liping Zhang",
+          "institutions": "Shanghai Jiao Tong University, Alibaba Group",
+          "abstract": "LLM 推理需求增长推高 GPU 能耗与服务成本。最省电的 GPU 频率随服务负载变化，而一次调频往往在负载已经变化之后才生效。作者提出 AdaptShift，一个迭代级 GPU 频率控制器：在延迟 SLO 约束下选择能效工作点，并把达到该工作点所需的时间纳入决策。迭代延迟预测器组合可复用的 kernel 性能模型，预测不同频率下的迭代延迟；双目标频率选择器结合这些预测与 GPU 功耗模型，选出满足本轮迭代延迟预算的最低能耗频率；调整决策器把预期负载持续时间与实测的降频生效时间分布结合，判断降频能否及时生效以真正省下能耗。系统实现在 SGLang 中，覆盖稠密模型、MoE、混部服务与 PD 分离等场景。",
+          "contributions": [
+            "迭代级频率控制器：以 kernel 性能模型组合预测各频率下的迭代延迟，替代在线试频。",
+            "双目标频率选择器在延迟预算内取能耗最低点，显式建模 GPU 功耗。",
+            "调整决策器量化降频生效延迟，避免「负载已变、调频才落地」的无效调节。"
+          ],
+          "conclusions": [
+            "相对 NVIDIA 默认频率管理，最多节省 40.2% GPU 能耗，输出能效最多提升 1.67 倍。",
+            "相对 throttLLeM 与 GreenLLM，能效最多高 1.41 倍，TTFT 与 TPOT 的 SLO 违约率分别最多降低 2.67 倍与 22.5 倍。"
+          ],
+          "experiments": [
+            "三种 GPU、两条生产 trace，覆盖稠密/MoE/混部/PD 分离四类场景。",
+            "相对 NVIDIA 默认调频最多省 40.2% 能耗，能效（TPJ）最多提升 1.67 倍。",
+            "相对 throttLLeM/GreenLLM 能效最多高 1.41 倍，TPOT 违约率最多降低 22.5 倍。"
+          ],
+          "significance": "把 GPU 调频从「按负载反应」变成「按迭代延迟预算预测」，并把调频生效延迟显式建模，是服务侧省电的实用路线。",
+          "arxivUrl": "https://arxiv.org/abs/2611.41045",
+          "pdfUrl": "https://arxiv.org/pdf/2611.41045.pdf",
+          "index": 4,
+          "takeaway": "迭代级预测式调频在 SLO 内省下最多 40.2% GPU 能耗，能效提升 1.67 倍。",
+          "keyExperiment": "相对 NVIDIA 默认调频最多节省 40.2% GPU 能耗，输出能效最高 1.67 倍，且 SLO 违约率同步下降。"
+        },
+        {
+          "title": "Activation-Aware Balancing of Fused CPU and GPU Expert Execution for Offline MoE Inference",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-01",
+          "authors": "Borui Xu, Weihao Cui, Yao Chen, Weiguo Liu, Xuanhua Shi, Bingsheng He",
+          "institutions": "National University of Singapore, Huazhong University of Science and Technology, Shandong University",
+          "abstract": "前沿 MoE 模型的专家放不进单张商用 GPU 显存，路由专家常驻主机内存、由 CPU 与 GPU 共同计算。一次 MoE 调用的专家激活模式（激活专家数与各专家收到的 token 数）决定了 CPU 与 GPU 的相对效率；在面向吞吐的离线推理中，上下文长度限制能放进显存的序列数，使激活模式与最优 CPU-GPU 划分随负载变化。已有方法按固定的单专家 CPU 开销求和，忽略了融合 CPU 调用会随激活在访存受限与计算受限之间切换，往往把过多专家搬到 GPU。作者提出 HeteroMoE，按每次 MoE 调用的实时激活模式与 GPU 缓存状态选择划分；其 roofline 代价模型同时刻画融合 CPU 调用的计算/访存上限与 GPU 分支的 PCIe 权重传输，据此决定搬运多少最热门未缓存专家，并用每层一次同步的引擎与优化 kernel 逼近硬件上限。",
+          "contributions": [
+            "按每次 MoE 调用的实时激活模式与 GPU 缓存状态选择 CPU-GPU 专家划分，而非固定单专家开销表。",
+            "roofline 代价模型同时刻画融合 CPU 调用的计算/访存上限与 GPU 分支的 PCIe 权重传输。",
+            "实现每层仅一次同步的推理引擎与专用 kernel，使实际性能贴近测量的硬件上限。"
+          ],
+          "conclusions": [
+            "H100 上端到端吞吐相对最强基线：DeepSeek-R1 提升 1.45-4.40 倍，Kimi-K2 提升 1.51-3.70 倍。",
+            "A6000 服务器上相对最强基线，DeepSeek-R1 提速 1.16-3.86 倍。"
+          ],
+          "experiments": [
+            "H100 上 DeepSeek-R1 端到端吞吐 1.45-4.40 倍、Kimi-K2 1.51-3.70 倍于最强基线。",
+            "A6000 上 DeepSeek-R1 提速 1.16-3.86 倍。",
+            "每层一次同步的引擎设计使实现逼近 roofline 预测的硬件上限。"
+          ],
+          "significance": "给出激活感知的 CPU-GPU 专家划分方法，把「融合 CPU 调用的访存/计算拐点」纳入 MoE 离线推理调度。",
+          "arxivUrl": "https://arxiv.org/abs/2611.40668",
+          "pdfUrl": "https://arxiv.org/pdf/2611.40668.pdf",
+          "index": 5,
+          "takeaway": "按实时激活模式划分 CPU-GPU 专家，H100 上 DeepSeek-R1 吞吐提升 1.45-4.40 倍。",
+          "keyExperiment": "H100 服务器上 DeepSeek-R1 端到端吞吐为最强基线的 1.45-4.40 倍，Kimi-K2 为 1.51-3.70 倍。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "JS$^2$: Joint Scheduling and Speculative Decoding for Efficient Agentic LLM Inference",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-01",
+          "authors": "Zijian Wen, Liangkun Chen, Jiamin Cao, Ennan Zhai, Songjun Huang, Xu Chen, Xiaoxi Zhang",
+          "institutions": "Sun Yat-sen University, Alibaba Group",
+          "abstract": "LLM agent 通过相互依赖的模型调用与工具执行完成任务，端到端 JCT 因此成为核心服务指标。作者实测发现主要瓶颈会从低并发时的解码延迟转为高并发时的排队延迟；投机解码能加速解码，但在重载下反而可能变慢。动态到达与间歇的工具执行让在线 agent 服务的 batch size 剧烈波动；现有自适应投机解码依赖被动反馈、关闭投机时有额外开销且缺乏上层控制，而 agent 级调度虽缓解排队却忽略了投机效果随负载变化。核心洞察是：优先调度剩余 LLM 请求更少的任务既能降低排队延迟、又缩短高 batch 期，从而创造更多投机机会。JS$^2$ 用两套独立 CUDA Graph 在迭代级外部可控地切换原生投机与非投机路径，并估计任务剩余步数来协同两者。",
+          "contributions": [
+            "指出 agentic 服务的瓶颈随并发从解码延迟切换到排队延迟，投机解码在重载下会反噬。",
+            "用两套独立 CUDA Graph 实现迭代级、外部可控的投机/非投机路径切换，保留 ASD 兼容性。",
+            "用显式计划、prompt 推导的执行状态与历史轨迹分层匹配估计剩余步数，据此联合调度与投机选择。"
+          ],
+          "conclusions": [
+            "平均 JCT 相对最强基线最多提速 2.10 倍，尾延迟与吞吐保持可比。",
+            "在 3 个模型、4 类负载、3 种工作流、2 个 GPU 平台与 2 条真实服务 trace 上验证有效。"
+          ],
+          "experiments": [
+            "平均 JCT 相对最强基线最多提速 2.10 倍，尾部延迟不劣化。",
+            "覆盖 3 个 LLM、4 类工作负载、3 种 agent 工作流、2 个 GPU 平台与 2 条真实 trace。",
+            "在 vLLM 与 SGLang 上分别实现，证明方法不依赖单一引擎。"
+          ],
+          "significance": "把「调度」与「投机解码开关」当作同一个负荷问题联合优化，是 agent 服务端 JCT 优化的新组合。",
+          "arxivUrl": "https://arxiv.org/abs/2611.38629",
+          "pdfUrl": "https://arxiv.org/pdf/2611.38629.pdf",
+          "index": 6,
+          "takeaway": "剩余步数感知的调度 + 迭代级投机开关，agent 服务平均 JCT 提速最多 2.10 倍。",
+          "keyExperiment": "在 vLLM/SGLang 上，平均 JCT 相对最强基线最多提速 2.10 倍，尾延迟相当。"
+        },
+        {
+          "title": "NestMSQ: Nested Multi-State Quantization for Fast and Accurate LLM Prefill and Decoding",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-01",
+          "authors": "Simon Kurz, Sebastian Buschjager, Basile Lewandowski, Lydia Y. Chen, Jian-Jia Chen",
+          "institutions": "机构未标注",
+          "abstract": "嵌套量化把一个低精度模型嵌进高精度模型的比特里，使同一份检查点可按请求的延迟与精度需求切换，而不必为每种精度单独部署模型。作者提出 NestMSQ 训练后量化方法：INT8 检查点同时提供 4 比特权重（求快）与 8 比特权重（求准），各自可配低位激活用于算力密集的长 prefill（W4A4/W8A8），或配 16 比特激活用于带宽密集的低 batch 解码（W4A16/W8A16），切换时无需重新加载模型。难点在校准：不同权重与激活精度使四种模式的层输入与舍入误差各不相同，而基于补偿的 PTQ 又要调整尚未量化的权重；嵌套权重精度本就偏好不同补偿，激活精度变化还让各模式在不同输入上评估误差。NestMSQ 因此让每种模式用各自的输入校准并保留各自偏好的补偿，同时为所有模式联合确定每个 INT8 权重。",
+          "contributions": [
+            "一个 INT8 检查点同时提供 4 比特与 8 比特权重，可配 4/8/16 比特激活，构成四种精度模式。",
+            "各模式用各自校准输入、保留各自偏好的补偿，同时联合求解所有模式共享的 INT8 权重。",
+            "支持按请求、以及在同一请求的 prefill 与解码之间切换精度，无需重新加载模型。"
+          ],
+          "conclusions": [
+            "相对共享输入与补偿的做法，闭合了 73% 的 W4A4 困惑度差距。",
+            "两个 8B 模型上，嵌套检查点在每种模式下与单独量化模型的平均精度差不超过 1.3 个点。"
+          ],
+          "experiments": [
+            "两个 8B 模型上，嵌套检查点各模式与单独量化模型平均精度差 ≤1.3 点。",
+            "W8A8 prefill + W4A16 解码在三个任务上距 BF16 不超过 2.6 点，输出吞吐为 1.96-2.61 倍。",
+            "W4A4 prefill 后转 W4A16 解码，保持 W4A4 速度并在 MATH-500 上匹配 W4A16 精度。"
+          ],
+          "significance": "用一份检查点覆盖 prefill 与 decode 的最优精度组合，减少多精度部署的存储与调度成本。",
+          "arxivUrl": "https://arxiv.org/abs/2611.39201",
+          "pdfUrl": "https://arxiv.org/pdf/2611.39201.pdf",
+          "index": 7,
+          "takeaway": "一份 INT8 检查点提供四种精度模式，prefill 与解码可各自选最优精度，与 BF16 差 2.6 点内且吞吐 1.96-2.61 倍。",
+          "keyExperiment": "W8A8 prefill + W4A16 解码在三个任务上距 BF16 ≤2.6 点，输出吞吐为 1.96-2.61 倍。"
+        },
+        {
+          "title": "Fast to Start, Slow to Finish: Revisiting Position-Independent Caching for Reasoning Models",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-01",
+          "authors": "Shuxiao Xie, Shuyang Xie, Dezhi Ran, Wei Yang, Tao Xie",
+          "institutions": "Peking University, Fudan University, Harbin Institute of Technology, TLAIC",
+          "abstract": "当多个 prompt 以不同顺序共享文本块时，前缀缓存几乎不会命中。位置无关缓存（PIC）改为离线分别对每个块做 prefill、在任意位置复用已编译的 KV cache，并在线重算少量 token 以恢复跨块注意力。PIC 能降低短答案的首 token 延迟，但在长推理链下这个延迟已不再反映真实节省的时间。作者在 4 个推理模型、3 个 QA 基准上统一重实现并复评 8 种 PIC 方法：在 20% 重算预算内，已发表方法在 12 个模型-基准组合中的多数上精度低于全量 prefill，且生成更多 token；服务场景下有两种方法完成时间甚至晚于全量 prefill。作者把全量 prefill 的输出回放到缓存上定位损伤来源：损伤始于独立编译，其位移在 prompt 间大体共享，用固定文本做编译可离线抵消大部分。",
+          "contributions": [
+            "首次在统一实现下大规模复评 8 种位置无关缓存方法，覆盖 4 个推理模型与 3 个 QA 基准。",
+            "定位 PIC 损伤推理的机理：独立编译位移在 prompt 间共享，可用固定文本离线补偿。",
+            "给出无需训练的三步修复配方：固定文本编译 + 在线重算 + 传递重算 token 的均值位移。"
+          ],
+          "conclusions": [
+            "20% 重算预算下，新配方在 12 个模型-基准组合中的 10-12 个上超过每一种已发表方法，并在 9-11 个上生成更少 token。",
+            "H20 上服务测试中，配方达到全量 prefill 峰值完成率的 1.6-2.5 倍。"
+          ],
+          "experiments": [
+            "12 个模型-基准组合中 10-12 个超过所有已发表 PIC 方法（同 20% 重算预算）。",
+            "生成 token 数在 9-11 个组合中少于已发表方法，缓解「长推理链越算越慢」。",
+            "H20 GPU 上峰值完成率为全量 prefill 的 1.6-2.5 倍。"
+          ],
+          "significance": "指出 PIC 在推理模型上的「首 token 快、总时长未必快」，并给出可立即落地的无训练修复配方。",
+          "arxivUrl": "https://arxiv.org/abs/2611.41720",
+          "pdfUrl": "https://arxiv.org/pdf/2611.41720.pdf",
+          "index": 8,
+          "takeaway": "PIC 在长推理链上并不省时，固定文本编译 + 位移传递的无训练配方在 12 格中 10-12 格领先。",
+          "keyExperiment": "H20 上峰值完成率达全量 prefill 的 1.6-2.5 倍，12 个组合中 10-12 个优于已发表方法。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "2 篇推荐",
+      "papers": [
+        {
+          "title": "Reducing Memory Traffic in FP4 LLM Training",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-01",
+          "authors": "Chandra Sekhar Mummidi, Sandip Kundu",
+          "institutions": "University of Massachusetts Amherst",
+          "abstract": "原生 FP4 训练仍保留更高精度的梯度计算与权重梯度累加。作者对 Blackwell 上 NVIDIA Transformer Engine 的表征分析指出两处额外的全局显存流量：其一是数值边界——拿不到缩放信息迫使梯度落盘；其二是 kernel 边界——分开的 micro-batch GEMM 反复存取 FP32 累加器。两者共同构成一个 FP4 算术本身并不需要的全局内存边界。作者用生产者本地 FP4 量化解决数值边界，在产生梯度的 kernel 内直接转换以避免中间 BF16 传输；用跨 micro-batch GEMM 的寄存器驻留 FP32 累加以解决 kernel 边界，并保持累加顺序。在固定操作数内存预算下，两 micro-batch 窗口可回收四 micro-batch 累加方案 69% 的步时收益，而额外操作数存储只约占三分之一。",
+          "contributions": [
+            "表征出 FP4 训练中数值边界与 kernel 边界两处非必要的全局显存流量。",
+            "生产者本地 FP4 量化：在产生梯度的 kernel 内转换，省去中间 BF16 往返。",
+            "跨 micro-batch GEMM 的寄存器驻留 FP32 累加，保持累加顺序可逐比特复现。"
+          ],
+          "conclusions": [
+            "Blackwell 上 GPU kernel 时间降低 9.28%，CUDA Graph 训练吞吐提升 9.63%。",
+            "在 2000 万 token 上保持 9.7% 的持续提升，验证困惑度与 Transformer Engine NVFP4 相当。"
+          ],
+          "experiments": [
+            "Blackwell：kernel 时间 -9.28%，CUDA Graph 训练吞吐 +9.63%，2000 万 token 上持续 +9.7%。",
+            "FP32 累加在超过 12 亿个元素上与串行参考逐比特一致。",
+            "AMD MI210 上用 BF16 GEMM 软件模拟 MXFP4，训练吞吐相对参考提升 30.9%。"
+          ],
+          "significance": "说明 FP4 训练的收益瓶颈常不在算力而在中间结果的显存往返，给出两层边界的具体消除手段。",
+          "arxivUrl": "https://arxiv.org/abs/2611.39032",
+          "pdfUrl": "https://arxiv.org/pdf/2611.39032.pdf",
+          "index": 9,
+          "takeaway": "FP4 训练的瓶颈是中间结果的显存往返；生产者本地量化 + 寄存器累加带来 9.63% 吞吐提升。",
+          "keyExperiment": "Blackwell 上 CUDA Graph 训练吞吐 +9.63%，2000 万 token 持续 +9.7%，精度与 TE NVFP4 相当。"
+        },
+        {
+          "title": "ZenMargin: Margin-Refined Two-Limb FP4 Attention for Long-Context Language Models",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-01",
+          "authors": "Yingwei Song, Tony Zhu, Kelly Peng, Yuan Gao, Huanrui Yang",
+          "institutions": "University of Arizona, Tsinghua University, First Intuition",
+          "abstract": "长上下文服务在 4 比特 tensor core 上陷入两难：统一 4 比特注意力会损伤长距离检索，选择性回退 FP16 又迫使系统保留全精度 KV cache 且解码无法加速。作者分析 4 比特检索失败的两个根因——量化误差集中在少数主导 key 方向上造成强相关分数误差，检索头又工作在很窄的分数间隔里，4 比特噪声即可翻转获胜 key——因此无需 FP16 备份。ZenMargin 先用因果中心化与轻量 Hadamard 变换平滑 key，再把每个 KV 对拆成主 4 比特与残差 4 比特两个 limb（共享缩放，two-limb NVFP4）。prefill 时 margin 门只读主 limb 覆盖 95-99% 的 block，剩下 1-5% 近峰值的 block 直接在 FP4 tensor core 精化；解码时 ZenMargin-Cache 复用同一拆分布局，零重排。",
+          "contributions": [
+            "定位 4 比特注意力检索失败的两个根因：主导 key 方向误差相关、检索头分数间隔窄。",
+            "two-limb NVFP4：KV 拆成主 4 比特与残差 4 比特，共享缩放，prefill 与 decode 复用同一布局。",
+            "在线 margin 门只对 95-99% 的 block 读主 limb，1-5% 近峰值 block 在 FP4 tensor core 上精化。"
+          ],
+          "conclusions": [
+            "单张 RTX 5090、最长 128K 上下文下达到 867-967 TFLOPS，为 FlashAttention-2 的 4.0-4.4 倍、SageAttention2++ 的 1.5-1.6 倍。",
+            "KV 显存比 BF16 少 44%，32 层单卡服务吞吐为 FlashInfer BF16 的 2.1-2.9 倍。"
+          ],
+          "experiments": [
+            "六个开源 LLM，RTX 5090，最长 128K：867-967 TFLOPS，4.0-4.4 倍于 FA2。",
+            "64K 上下文首 token 延迟最多加速 1.9 倍；KV 显存比 BF16 少 44%。",
+            "无需重训即在 13 任务 RULER（至 67.6K）与 LongBench 上匹配 BF16 精度。"
+          ],
+          "significance": "证明纯 4 比特 KV 与注意力可以不掉精度地跑长上下文，把「精度备份」这一系统级包袱彻底去掉。",
+          "arxivUrl": "https://arxiv.org/abs/2611.39144",
+          "pdfUrl": "https://arxiv.org/pdf/2611.39144.pdf",
+          "index": 10,
+          "takeaway": "纯 FP4 的 two-limb 注意力在 128K 上下文达 867-967 TFLOPS，KV 省 44% 且精度不掉。",
+          "keyExperiment": "RTX 5090 上 867-967 TFLOPS（4.0-4.4 倍 FA2），KV 显存比 BF16 少 44%，13 任务 RULER 精度对齐 BF16。"
+        }
+      ]
+    }
+  ]
+}
