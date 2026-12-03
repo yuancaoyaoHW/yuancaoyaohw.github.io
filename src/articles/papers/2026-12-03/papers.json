@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-03",
+  "title": "2026-12-03 论文精选",
+  "lede": "今日 10 篇压在同一条主线：KV cache 既要更小也要真快——从 2 bit 网格编码到可训练的压缩注意力，再到边缘分离式服务的增量投递；同时集群侧把通信摆上台面，GPU 包级仿真 109 倍加速、异构流水训练吃满 32 卡。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 437
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "SealKV: Accurate Low-Bit KV Compression for Faster LLM Inference",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-02",
+          "authors": "Lijie Yang, Tri Dao, Ravi Netravali, Rajarshi Saha, Muhammed Fatih Balın",
+          "institutions": "Princeton University, Amazon Annapurna Labs",
+          "abstract": "长上下文推理与 agent 负载让 KV cache 成为 LLM 服务的主要成本：每个解码步都要重读、并随生成 token 增长，同时限制解码速度与并发度。现有 KV 量化方法至少牺牲三者之一——要离线校准、低比特下精度崩塌、或省了显存却没有实测加速。作者提出 SealKV，首次把网格编码量化用于持续增长的 cache：按“密封块”编码，等块内 token 全部到达后一次编码，从而把网格编码与最新 token 解耦，并暴露一个相邻 token 共享、旋转无法消除的可减通道偏移；减掉该偏移可让三种现有量化器在 GPT-OSS-120B 检索任务上最高提升 32 分。作者还发现短网格在线可负担：码字质量对窗口大小的依赖远小于编码成本。配合融合的反量化与注意力 kernel，直接在寄存器重建 value、不回写显存。无需校准即可在 3 bit 以上近似无损、2 bit 达到当前最优。",
+          "contributions": [
+            "把 trellis-coded quantization 引入流式增长的 KV cache，用“密封块”把编码与最新 token 解耦，同时做到高质量、低显存与真实加速。",
+            "揭示相邻 token 共享的可减通道偏移，rotation 无法消除；该校正即插即用，可让三种已有量化器在 GPT-OSS-120B 检索上最高提升 32 分。",
+            "设计融合的反量化-注意力 kernel，在寄存器中重建 value 不回写显存；并证明短网格在线可用，质量对窗口大小不敏感而编码成本敏感。"
+          ],
+          "conclusions": [
+            "无校准条件下，SealKV 在 3 bit 及以上近似无损、2 bit 为当前最优；2 bit 时 KV 显存缩小 6.6×，Qwen3-14B 平均仅掉 0.37 分。",
+            "端到端接入 vLLM 后，64K 上下文峰值解码吞吐在 4 bit 达 BF16 的 2.81×、2 bit 达 3.44×。"
+          ],
+          "experiments": [
+            "2 bit 压缩下 KV cache 显存缩小 6.6×，Qwen3-14B 平均仅损失 0.37 分，并优于全部对比基线。",
+            "通道偏移校正让三种现有量化器在 GPT-OSS-120B 检索任务上最高提升 32 分。",
+            "vLLM 端到端、64K 上下文，峰值解码吞吐 4 bit 为 BF16 的 2.81×、2 bit 为 3.44×。"
+          ],
+          "significance": "首次在低比特 KV 量化上同时兑现“省显存”与“真加速”，且不需要离线校准。",
+          "arxivUrl": "https://arxiv.org/abs/2612.02036",
+          "pdfUrl": "https://arxiv.org/pdf/2612.02036.pdf",
+          "index": 1,
+          "takeaway": "密封块加可减通道偏移，让 2 bit KV cache 在 vLLM 里真跑出 3.44 倍解码吞吐。",
+          "keyExperiment": "vLLM 内 64K 上下文峰值解码吞吐：4 bit 为 BF16 的 2.81×、2 bit 为 3.44×。"
+        },
+        {
+          "title": "UltraSim: Simulating Large-Scale AI Clusters at Packet Level on GPUs",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-02",
+          "authors": "Man-Kit Sit, Matej Sandor, Yi-Chieh Wang, Guangming Sheng, Nick Lau, Luo Mai",
+          "institutions": "University of Edinburgh, Tencent",
+          "abstract": "在千卡级集群上高效部署 LLM 需要反复探索并行策略、放置与通信配置，但在生产集群上做这种探索不现实。包级仿真能提供所需保真度，但基于 CPU 的仿真器在数千张 GPU 上跑一个训练步要数小时，一轮设计扫描要数周。作者提出 UltraSim：把整个包级仿真器实现为一个常驻 GPU kernel。关键观察是 LLM 负载的流集合及其顺序在仿真前已知，只有时序依赖网络——这一分离让 UltraSim 能并行处理数千条流的包，同时保持因果性与无损传输。在单张物理 GPU 上，3 小时即可仿真 DeepSeek V4-Pro 的 2048-GPU 训练步；训练与推理仿真分别比 SimAI 快 109× 与 138×；8 GPU 同步 RL 步与真实部署误差 4.7%；4096-GPU all-to-all 比 ns-3 快 82×，往返时延与流完成时间误差 0.1%。",
+          "contributions": [
+            "提出全部跑在 GPU 常驻 kernel 里的包级集群仿真器，用“流顺序已知、仅时序依赖网络”的分离实现千流并行，同时保住因果性与无损传输。",
+            "单卡即可仿真 2048-GPU 训练步，把集群配置探索从数周压缩到数小时。",
+            "在 all-to-all 与同步 RL 场景给出对真实部署和 ns-3 的定量误差界（0.1% 与 4.7%），使仿真结果可用于真实选型。"
+          ],
+          "conclusions": [
+            "训练与推理仿真相对 SimAI 分别快 109× 与 138×，单卡 3 小时完成 2048-GPU DeepSeek V4-Pro 训练步。",
+            "4096-GPU all-to-all 比 ns-3 快 82×，往返时延与流完成时间误差在 0.1% 以内。"
+          ],
+          "experiments": [
+            "单张 GPU 仿真 2048-GPU DeepSeek V4-Pro 训练步仅 3 小时，SimAI 两天未完成。",
+            "相对 SimAI：LLM 训练最高 109×、推理最高 138× 加速；8-GPU 同步 RL 步与真实部署差 4.7%。",
+            "4096-GPU all-to-all 比 ns-3 快 82×，RTT 与 FCT 误差不超过 0.1%。"
+          ],
+          "significance": "把集群级并行与通信方案的设计扫描变成小时级，直接支撑 GPU 互联与调度决策。",
+          "arxivUrl": "https://arxiv.org/abs/2612.00096",
+          "pdfUrl": "https://arxiv.org/pdf/2612.00096.pdf",
+          "index": 2,
+          "takeaway": "把包级网络仿真塞进一个 GPU kernel，千卡训练步仿真从两天变三小时。",
+          "keyExperiment": "单卡 3 小时仿真 2048-GPU DeepSeek V4-Pro 训练步，SimAI 两天未完成。"
+        },
+        {
+          "title": "ASHE: Asynchronous Stage-owned Heterogeneous Elastic-averaging for Pipeline-Parallel Training",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-02",
+          "authors": "Hamin Jung, Sookwang Lee, Shinyoung Ahn, Seoyoung Jeong, Hyeonseong Choi, Jaehyun Lee, Kangho Kim",
+          "institutions": "ETRI, Ajou University, MangoBoost",
+          "abstract": "训练大模型的集群很少同构：逐步扩容会混用不同代 GPU、不同单节点 GPU 数与不同互联，这种异构是结构性的而非暂时的。异步弹性平均系统能在数据并行下容忍异构，但它假设每个 worker 持有完整模型副本——一旦模型超过单卡、必须用流水并行，这个假设就不成立。主流流水框架反而在作业级固定并行拓扑，并按步做全局 barrier 同步，于是异构混编要么无法表达为单个作业，要么让快组被最慢组拖住。作者提出 ASHE，把弹性平均的单位从整个副本下沉到 rank 所拥有的流水阶段组件：从声明的放置推导出组件，放入所有 rank 都能经 RDMA 访问的共享参数存储；每个 rank 在后台线程对自己拥有的阶段切片做弹性平均，组间不设 barrier，因此不同宽度与打包方式的流水组可以异步训练同一个模型。",
+          "contributions": [
+            "把弹性平均的粒度从“完整模型副本”下沉到“流水阶段切片”，让流水并行也能享受异步弹性平均。",
+            "用 RDMA 共享参数存储加后台线程做组间无 barrier 的异步平均，支持不同宽度、不同打包的流水组共存。",
+            "在真实异构集群上做端到端训练评估，而不是只在模拟环境里验证。"
+          ],
+          "conclusions": [
+            "在主流框架只能用 32 卡中 24 卡的异构集群上，ASHE 能用满全部 32 卡，并随组数增加单调扩展。",
+            "相同 batch 下吞吐为最佳分布式训练基线的 1.5–1.9×，等时间预算下训练 loss 更低。"
+          ],
+          "experiments": [
+            "异构 32-GPU 集群：主流框架最佳配置仅用 24 卡，ASHE 用满 32 卡。",
+            "匹配 batch 下吞吐为最佳分布式训练基线 1.5–1.9×。",
+            "等时间预算下达到比各分布式优化基线更低的训练 loss。"
+          ],
+          "significance": "让“拼凑出来的异构集群”在流水并行下也能吃满算力，而不是被最慢一组拖住。",
+          "arxivUrl": "https://arxiv.org/abs/2612.00764",
+          "pdfUrl": "https://arxiv.org/pdf/2612.00764.pdf",
+          "index": 3,
+          "takeaway": "弹性平均的单位下沉到流水阶段切片，异构集群 32 卡全用上、吞吐 1.5–1.9 倍。",
+          "keyExperiment": "主流框架只能用 24/32 卡时，ASHE 用满 32 卡并取得 1.5–1.9× 基线吞吐。"
+        },
+        {
+          "title": "Preserving Optimizer Updates When Experts Move in MoE Training",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-02",
+          "authors": "Yanming Lai, Yi Qin, Yongxin Hu, Zeyue Wang, Kejin Lu, Fei Yang",
+          "institutions": "Zhejiang Lab",
+          "abstract": "在 MoE 训练中把 expert 从一张 GPU 搬到另一张，即使梯度完全相同也可能改变优化器更新。作者在一个 Qwen3 更新里观察到：为梯度裁剪重新分组平方梯度，会让 FP32 范数偏移 1 个 ULP，进而改变存下的 BF16 权重。他们保留 token 顺序以及梯度写入相对缩放的时序：新 owner 计算 FP32 部分和，原 rank 按原生顺序累加。在新 owner 上使用 AdamW 后，四个预训练模型在迁移与迁回全过程中，每次全梯度探针与优化器 checkpoint 都与原生 Megatron 逐比特一致。在 16 张 A100 上，预拟合的 Qwen3-30B-A3B-Base 布局相对原放置的原生 NCCL 把完整更新耗时降低 3.84%；同一布局下用部分和比用可复用缓冲返回完整梯度再快 1.30%。",
+          "contributions": [
+            "定位 MoE expert 迁移破坏可复现性的根因：浮点累加分组顺序改变，使裁剪范数偏移 1 ULP 并污染 BF16 权重。",
+            "提出保序方案（token 顺序、梯度写入时序、新 owner FP32 部分和、原 rank 原生顺序累加），做到迁移全程逐比特一致。",
+            "把迁移后的更新路径同时做成通信优化：预拟合布局比原生 NCCL 更快，部分和进一步省掉整梯度搬运。"
+          ],
+          "conclusions": [
+            "四个预训练模型在迁移与迁回全程的每次全梯度探针与 checkpoint 上都与原生 Megatron 逐比特一致。",
+            "预拟合布局在 16×A100 上把完整更新耗时降 3.84%，改用部分和再降 1.30%。"
+          ],
+          "experiments": [
+            "Qwen3-30B-A3B-Base、16 张 A100：预拟合布局比原放置的原生 NCCL 更新快 3.84%。",
+            "同布局下部分和比重用缓冲返回完整梯度快 1.30%。",
+            "四个预训练模型迁移与迁回全程与 Megatron 逐比特一致。"
+          ],
+          "significance": "给 expert 动态迁移补上数值可复现性这一环，否则“搬完再比”本身就不成立。",
+          "arxivUrl": "https://arxiv.org/abs/2612.01222",
+          "pdfUrl": "https://arxiv.org/pdf/2612.01222.pdf",
+          "index": 4,
+          "takeaway": "expert 搬家会漂 1 ULP，保序累加既换回逐比特一致又顺手省 3.84% 更新时间。",
+          "keyExperiment": "16×A100 上预拟合布局比原生 NCCL 完整更新快 3.84%，且全程逐比特一致。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Native Compressed Attention: Trainable Attention with Non-Uniform KV Compression",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-02",
+          "authors": "Yaosheng Fu",
+          "institutions": "NVIDIA",
+          "abstract": "agent 负载要求越来越长的上下文，KV cache 已成为服务的主要瓶颈：它的显存占用决定单卡能服务多少请求。training-free 的 KV 压缩不改动模型、直接压缩已有 cache，而 DeepSeek 的压缩稀疏注意力是在用压缩注意力预训练出来的模型里才有的。作者提出 Native Compressed Attention（NCA）：一种可训练的注意力机制，只需短时间微调就能让现有模型在 prefill 与 decode 阶段都对分块压缩的 KV cache 做注意力。基于“少数 KV token 与注意力头承载大部分重要性”的观察，NCA 在两个维度做非均匀压缩：token 维度上，学习到的 scorer 为每个 chunk 单独保留重要 token 作为 anchor，其余合并成块摘要；head 维度上，按每个头对压缩的敏感度分配各自的 anchor 预算。",
+          "contributions": [
+            "把“在压缩 KV 上做注意力”从预训练专属能力变成可后训练获得的能力，只需 2000 步微调与极少新增参数。",
+            "token 与 head 两个维度的非均匀压缩：per-chunk anchor 加块摘要，per-head anchor 预算按敏感度分配。",
+            "在 full attention 与两种 hybrid 架构（Gated DeltaNet、Mamba2）上统一验证，覆盖主流模型形态。"
+          ],
+          "conclusions": [
+            "在 Qwen3-4B、Qwen3.5-4B、Nemotron-3-Nano-4B 上，4–8× 压缩下长上下文与长推理基准平均分与未压缩模型相当。",
+            "Qwen3.5-4B 在 4× 压缩下，按实测 prefill 与 decode 时延估计静态 batching 吞吐可达 3.5×。"
+          ],
+          "experiments": [
+            "三个 4B 模型各仅 2000 步微调、额外参数 0.2–1.4%，4–8× 压缩下平均分接近未压缩。",
+            "Qwen3.5-4B 4× 压缩：静态 batching 下估计吞吐提升最高 3.5×。",
+            "多数设置下显著优于现有 KV 压缩方法。"
+          ],
+          "significance": "给“不想重训模型、又想大幅压 KV”的团队一条 2000 步就能落地的路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.00550",
+          "pdfUrl": "https://arxiv.org/pdf/2612.00550.pdf",
+          "index": 5,
+          "takeaway": "2000 步微调让现成模型学会读压缩 KV，4–8× 压缩不掉分、吞吐可达 3.5 倍。",
+          "keyExperiment": "Qwen3.5-4B 在 4× 压缩下估计吞吐 3.5×，三个模型 4–8× 压缩平均分接近未压缩。"
+        },
+        {
+          "title": "RIVET: Router-Informed, Verifier-Guided Expert Tailoring for MoE Self-Speculative Decoding",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-02",
+          "authors": "Yunhao Wang, Hongyu Zhao, Zhenjia Mo, Zihao Qiu, Yong Zhao",
+          "institutions": "University of Electronic Science and Technology of China, South China University of Technology",
+          "abstract": "自投机解码用目标模型派生的低成本 drafter 加速推理，免去单独训练、存储与部署。现有方法主要面向 dense 模型，靠跳过整层或整模块，没有利用 MoE 的专家级稀疏性；而且它们的加速比往往随 batch size 增大而衰减。因此关键挑战是：为 MoE LLM 构造既适应输入上下文、又适应投机轮次动态的 training-free 稀疏 draft 路径。作者提出 RIVET，一个 training-free 且无损的 MoE 自投机解码框架，用三层决策构造稀疏 draft 路径：历史验证器反馈识别后续轮次可跳过的低影响 FFN 层；router 统计为每层分配 expert 预算；router 分数选择激活的 expert。完整目标模型再用标准投机接受规则验证草稿，从而保持输出分布不变。",
+          "contributions": [
+            "首个在专家粒度构造稀疏 draft 路径的 training-free 自投机解码，不跳整层而按专家裁剪，吃到 MoE 的激活稀疏性。",
+            "三层决策层级：验证器反馈选层、router 统计定每层预算、router 分数选专家，随输入与投机轮次自适应。",
+            "针对“加速比随 batch 增大而衰减”这一既有痛点做端到端墙钟评估，并保持无损。"
+          ],
+          "conclusions": [
+            "相对 vanilla MoE 自回归解码取得最高 1.55× 端到端墙钟加速。",
+            "随 batch size 增大仍保留更大比例的 batch-1 加速比，优于面向 dense 模型的自投机方法。"
+          ],
+          "experiments": [
+            "多种生成任务的端到端墙钟测量：最高 1.55× 于 vanilla MoE 自回归解码。",
+            "batch 增大时保留的加速比高于现有自投机方法。",
+            "草稿由完整目标模型按标准接受规则验证，输出分布不变，属无损加速。"
+          ],
+          "significance": "把投机解码的稀疏化从“跳层”推进到“挑专家”，让 MoE 的稀疏性真正变成解码速度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.01990",
+          "pdfUrl": "https://arxiv.org/pdf/2612.01990.pdf",
+          "index": 6,
+          "takeaway": "按专家而非按层做 draft，MoE 自投机解码 1.55× 且 batch 变大也不塌。",
+          "keyExperiment": "端到端墙钟最高 1.55× 于 vanilla MoE 自回归解码，且 batch 增大后加速比保留更好。"
+        },
+        {
+          "title": "SpecRouter: Reusable Payoff Prediction for Cost-Aware Speculative Decoding",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-02",
+          "authors": "Shrenik Bhansali, Kumar Gaurav, Amol Ambardekar, Saptarshi Mitra, Karthik Vijayan, Larry Heck",
+          "institutions": "Georgia Institute of Technology, Microsoft, University of California",
+          "abstract": "投机解码获取 draft token 的方式多样——从上下文复制、n-gram 查找、小 draft 模型到学习式 tree drafter——而哪种最快同时取决于生成的文本与硬件、批大小。作者提出 ReFit，把这两个因素分开：一个 0.58M 参数的预测器读取目标模型隐状态，估计每个 drafter 的 committed token 数；一个单独校准的成本模型在当前硬件上给每个 drafter 定价；只运行“每 committed token 预测成本最低”的 drafter。训练不需要探索：在确定性 drafter 加贪心验证下，无论用哪个 drafter 输出都相同，因此每个 drafter 在每个前缀的 committed 长度都能离线精确算出；投机采样下其期望也能由一次目标模型前向闭式得到。",
+          "contributions": [
+            "把“选哪个 drafter”拆成“预测收益”与“硬件定价”两个可分离、可复用的部分，换机器只需重校准成本模型。",
+            "无探索训练：利用输出等价性离线精确计算每个 drafter 的 committed 长度，采样情形有闭式期望。",
+            "单一预测器跨硬件、跨 batch size 迁移，部署全程不需要重训。"
+          ],
+          "conclusions": [
+            "平均 2.75×（Llama-3.1-8B）与 2.95×（Qwen3-8B）解码加速，比最强固定 drafter EAGLE-3 高 30% 与 27%。",
+            "在 A40 与 H200、batch 1/4/16 的部署活动中，未重训的单一预测器即是最快策略；批式服务下满足任何固定策略能满足的全部时延目标。"
+          ],
+          "experiments": [
+            "16 个 workload 各 100 条留出请求：2.75×（Llama-3.1-8B）、2.95×（Qwen3-8B），超 EAGLE-3 30%/27%。",
+            "与在验证集上调优过的 EAGLE-3 相比仍领先 27.5%/24.2%；领域专用 drafter 池上 4.16× 对 3.79×。",
+            "A40/H200、batch 1/4/16：仅重校准成本模型，单一预测器即为最快策略。"
+          ],
+          "significance": "把 drafter 选择从“固定一个”变成“按硬件与上下文实时比价”，并证明差价可离线精确标定。",
+          "arxivUrl": "https://arxiv.org/abs/2612.00644",
+          "pdfUrl": "https://arxiv.org/pdf/2612.00644.pdf",
+          "index": 7,
+          "takeaway": "收益预测与硬件定价分离，一个 0.58M 预测器跨卡跨 batch 都是最快策略。",
+          "keyExperiment": "平均 2.75×/2.95× 解码加速，比 EAGLE-3 高 30%/27%。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Dual-Band Attention: Efficient LLM Inference With Lightweight Block Sparsity Estimation",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-02",
+          "authors": "Zheng Liu, Kaixin Huang, Jiaxi Li, Meng Hao, Weizhe Zhang, Hui He",
+          "institutions": "Harbin Institute of Technology",
+          "abstract": "随着 LLM 上下文窗口拉长，自注意力的二次复杂度在推理 prefill 阶段成为严重时延瓶颈。现有稀疏注意力方法常在计算效率与推理精度之间难以兼顾。作者提出 Dual-Band Attention（DBA），一种 training-free 的动态稀疏注意力：用双带采样与张量折叠构成的轻量估计器高效识别高重要性注意力块；并提出紧凑块掩码（Compact Block Mask, CBM），既降低块掩码的存储开销，又驱动硬件对齐的块稀疏 kernel 跳过未选中块的计算与访存。方法不需要训练，可直接替换现有注意力实现。",
+          "contributions": [
+            "双带采样加张量折叠的轻量重要性估计器，以很低开销定位高重要性注意力块。",
+            "紧凑块掩码 CBM 同时解决掩码存储与硬件对齐两个问题，直接驱动块稀疏 kernel 跳算跳访存。",
+            "training-free 且可即插即用，覆盖长上下文 LLM 与视频生成两类负载。"
+          ],
+          "conclusions": [
+            "Llama-3.1-8B-Instruct 在 128K 上下文下，A100 上整模型 prefill 比 FlashAttention 2 快 2.07×，H20 上比 FlashAttention 3 快 1.82×。",
+            "精度几乎不掉：RULER 六个长度平均仅低 0.5 分，LongBench 反高 0.23 分。"
+          ],
+          "experiments": [
+            "A100 + Llama-3.1-8B + 128K：整模型 prefill 比 FA2 快 2.07×。",
+            "H20 + 128K：比 FA3 快 1.82×。",
+            "RULER 平均低 0.5 分、LongBench 高 0.23 分；HunyuanVideo 上帧级相似度与 XAttention 相当。"
+          ],
+          "significance": "证明用极轻量的块重要性估计就能在 128K 上稳定拿到 1.8–2 倍 prefill 加速。",
+          "arxivUrl": "https://arxiv.org/abs/2612.01823",
+          "pdfUrl": "https://arxiv.org/pdf/2612.01823.pdf",
+          "index": 8,
+          "takeaway": "双带采样估块重要性、紧凑掩码驱动稀疏 kernel，128K prefill 快 2.07 倍精度几乎不掉。",
+          "keyExperiment": "A100 128K 整模型 prefill 2.07× FA2，H20 上 1.82× FA3。"
+        },
+        {
+          "title": "CAR-KV: Conditional Visual KV Incremental Delivery for Disaggregated Edge VLM Serving",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-02",
+          "authors": "Han Shen, Fanyang Meng, Zhongqiang Zhang, Ye Wang, Yongsheng Liang",
+          "institutions": "Harbin Institute of Technology, Peng Cheng Laboratory",
+          "abstract": "在带宽受限的边缘网络上做分离式 VLM 服务，会因视觉 KV cache 巨大而带来可观的跨节点 KV 传输开销与解码节点显存压力。现有视觉 KV 淘汰方法按静态重要性打分，忽略了保留条目之间的语义冗余；多轮对话中这迫使在“重复传输 KV”与“粗粒度缓存保留”之间硬性取舍，进一步压榨本就紧张的边缘带宽与解码显存。作者把静态的按请求淘汰，改为状态感知的 KV 选择与跨轮复用。请求内，条件注意力重建（CAR）以“在已保留状态条件下的边际注意力重建增益”迭代选择视觉 KV 条目，随保留集增长动态调整候选优先级；跨轮时，任务条件 KV 复用（TCR）直接在解码节点已缓存的合法状态上复用，只传缺失的任务相关条目，重建精确的任务特定 KV 视图而不引入额外近似。",
+          "contributions": [
+            "把视觉 KV 选择从静态打分改为“条件边际增益”的迭代选择，显式处理保留集内部的语义冗余。",
+            "跨轮任务条件复用：只传缺失条目并重建精确 KV 视图，拆开“重传还是粗保留”的硬取舍。",
+            "training-free，直接作用于已有 VLM，并在真实边缘带宽与显存约束下测量多轮时延。"
+          ],
+          "conclusions": [
+            "紧 KV 预算下精度比 TGV-KV 最高高 3.26 分；多轮共享视觉上下文时累计逻辑 KV 传输最多降 40.74%，解码输出精确不变。",
+            "原型相对独立稀疏 KV 传输，中位后续轮时延最多省 973 ms；持续 KV 显存相对 dense prefix 复用降 89.3%。"
+          ],
+          "experiments": [
+            "Qwen2.5-VL-7B 与 LLaVA-NeXT-7B、四个 VQA 基准：紧预算下比 TGV-KV 最高高 3.26 分。",
+            "多轮共享视觉上下文：累计逻辑 KV 传输最多降 40.74%，且输出精确不变。",
+            "原型：中位后续轮时延最多省 973 ms，持续 KV 显存相对 dense prefix 复用降 89.3%。"
+          ],
+          "significance": "把边缘 VLM 服务的瓶颈从“传多少 KV”转成“传哪些缺的 KV”，把带宽当作一等约束。",
+          "arxivUrl": "https://arxiv.org/abs/2612.01105",
+          "pdfUrl": "https://arxiv.org/pdf/2612.01105.pdf",
+          "index": 9,
+          "takeaway": "按边际重建增益选 KV、跨轮只补缺失，传输降 40.74%、显存降 89.3%。",
+          "keyExperiment": "累计逻辑 KV 传输降 40.74% 且输出精确不变，持续 KV 显存降 89.3%。"
+        },
+        {
+          "title": "RONDO: Segment-Level Continuous Batching for Multi-Tenant Flow-VLA Serving",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-02",
+          "authors": "Jiahua Huang, Weiwei Lin, Wentai Wu, Fang Shi, Yongheng Liu, Yang Wang",
+          "institutions": "South China University of Technology, Peng Cheng Laboratory, Jinan University, South China Agricultural University, Shenzhen University of Advanced Technology",
+          "abstract": "基于 flow 的 VLA 模型通过迭代去噪生成动作。多租户服务中，不同机器人任务天然需要不同的去噪步数：把完整轨迹当作不可分单元执行，会限制跨不同步数的 batching 效率；而逐步 continuous batching 又带来难以承受的 kernel 启动与调度开销。作者提出 RONDO，把去噪轨迹切分为可调度的段。它把可恢复执行适配到 Flow-VLA，维持常驻、零拷贝的加速器状态、无需 host 往返；通过在最早的请求完成边界终止段，RONDO 在高 batch 计算摊薄与及时下发动作以满足机器人控制节拍之间取得平衡，并用动态剩余工作量分桶消除段碎片。",
+          "contributions": [
+            "把 VLA 去噪轨迹切成可调度段（segment-level continuous batching），在轨迹级与逐步级 batching 之间取中间粒度。",
+            "面向 Flow-VLA 的可恢复执行：零拷贝加速器常驻状态，避免 host 往返。",
+            "最早完成边界终止段加动态剩余工作量分桶，兼顾控制节拍并消除段碎片。"
+          ],
+          "conclusions": [
+            "π0.5 在 8×Ascend 910C 上相对 Native 服务时延最多降 73.5%。",
+            "48 并发机器人的闭环集群仿真中目标成功率最高 79.1%，任务完成量比轮次基线高 9.4×（比单体后端高 15×以上）。"
+          ],
+          "experiments": [
+            "8×Ascend 910C、π0.5：服务时延相对 Native 最多降 73.5%。",
+            "48 机器人闭环仿真：目标成功率最高 79.1%，任务完成量比 round-based 基线高 9.4×。",
+            "相对单体后端任务完成量高 15×以上，基线在大规模下出现缓冲饥饿。"
+          ],
+          "significance": "给机器人 VLA 服务找到正确 batching 粒度，把调度开销与动作时延的取舍显式化。",
+          "arxivUrl": "https://arxiv.org/abs/2612.00673",
+          "pdfUrl": "https://arxiv.org/pdf/2612.00673.pdf",
+          "index": 10,
+          "takeaway": "去噪轨迹切段调度，8×Ascend 910C 上时延降 73.5%、48 机器人任务完成 9.4 倍。",
+          "keyExperiment": "π0.5 在 8×Ascend 910C 上服务时延降 73.5%，48 机器人任务完成量 9.4× 基线。"
+        }
+      ]
+    }
+  ]
+}
