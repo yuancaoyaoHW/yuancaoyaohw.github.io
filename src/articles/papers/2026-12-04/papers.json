@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-04",
+  "title": "2026-12-04 论文精选",
+  "lede": "今日主线是“把优化推到抽象层之下”：智能体直接生成专用推理引擎与压缩配方（uSmith 16×、AutoCache 291×），上下文并行的通信被塞进 FlashAttention-4 kernel（LCP 1.39×），并行策略下沉到逐张量 DP（SMART-Sharding 1.78×）；算法侧则把投机解码的病灶定位到 drafter 的“有效范围”这一距离量上（FreeLong、LinearSpec）。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 473
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "uSmith: An Agentic Factory for the Fastest Specialized LLM Serving Engines",
+          "score": 4.7,
+          "category": "cs.DC",
+          "date": "2026-12-03",
+          "authors": "Yaoyao Ding, Qidong Su, Baorun Mu, Yang Hu, Zihao Ye, Caitlin Wang, Junru Shao, Shang Wang, Gennady Pekhimenko",
+          "institutions": "NVIDIA, University of Toronto",
+          "abstract": "通用推理引擎（vLLM、SGLang）为了在多种模型、硬件与负载间复用组件，被迫在抽象层之间做妥协，性能天花板因此被压低；而峰值性能恰恰需要跨越抽象层做专门化。作者提出 uSmith——一个“服务引擎工厂”：把推理的每个 step 显式表示成由源码编译而来的 kernel 图，让编码智能体控制每个 kernel 如何实现、哪些被融合、如何重叠执行。在 NVIDIA GB300 上用 6 个模型实验，智能体从零构建的专用引擎在整条 Pareto 前沿上超过 vLLM、SGLang 与 TensorRT-LLM 的最好公开结果。",
+          "contributions": [
+            "把“编码智能体”当作绕开人类专家稀缺的手段，为给定模型、硬件与场景从零生成专用推理引擎。",
+            "引擎内部将每个服务 step 显式建模为 kernel 图，kernel 由源码编译、可融合、可重叠，使智能体能跨抽象层优化。",
+            "提供一套可复用的引擎构建块与优化方法论，而非手写一个一次性系统。"
+          ],
+          "conclusions": [
+            "通用引擎的性能损失源于抽象层妥协，专用化可以系统性收回这部分损失。",
+            "智能体生成的引擎不仅更快，还能覆盖通用引擎不支持的部署组合（如旧硬件）。"
+          ],
+          "experiments": [
+            "GB300、6 个模型：等交互速度下每 GPU 吞吐最高 16.0× 于最好的 vLLM/SGLang/TensorRT-LLM，单用户延迟最高快 1.70×。",
+            "DeepSeek-V4.1-Flash 在 A100 上：3 天内由智能体构建的引擎，每 GPU 吞吐最高达 H100 上最好 vLLM 结果的 1.72×。",
+            "优势覆盖整条 Pareto 前沿，而非某一个工作点。"
+          ],
+          "significance": "推理引擎从“通用复用”转向“按需定制”，而定制者可以是智能体。",
+          "arxivUrl": "https://arxiv.org/abs/2612.02898",
+          "pdfUrl": "https://arxiv.org/pdf/2612.02898.pdf",
+          "takeaway": "智能体跨抽象层生成专用 kernel 图，GB300 上每 GPU 吞吐打到 vLLM/SGLang 的 16 倍。",
+          "keyExperiment": "6 模型 GB300 等交互速度下吞吐最高 16.0×；A100 上 3 天生成的引擎反超 H100 上最好 vLLM 1.72×。",
+          "channel": "AI Infra",
+          "index": 1
+        },
+        {
+          "title": "AutoCache: Agentic Search for LLM Prefix Cache Compression",
+          "score": 4.5,
+          "category": "cs.AI",
+          "date": "2026-12-03",
+          "authors": "Chi-Chih Chang, Chien-Yu Lin, Yahya Emara, Ziang Song, Zihao Lin, Xilai Dai, Xuan Kelvin Zou, Kai-Chiang Wu, Carole-Jean Wu, Yang Song, Qifan Wang, Ziheng Jiang, Mohamed S. Abdelfattah",
+          "institutions": "Cornell University, Meta, National Yang Ming Chiao Tung University, UC Davis",
+          "abstract": "前缀缓存复用已算好的状态以省掉重复 prefill，但随着上下文变长、可复用前缀变多，缓存容量不足导致驱逐与重算，存储效率成为关键；混合架构还额外维护 recurrent 状态与滑动窗口状态，使压缩必须同时考虑模型结构、负载特征与重建代价。AutoCache 让智能体自动搜索压缩与重建程序：给定模型、数据集与精度目标，在压缩技术的组合空间里探索，组合出压缩配方、改进已有方法，并发现针对特定模型与数据的压缩机会。",
+          "contributions": [
+            "把前缀缓存压缩表述为可由智能体自动搜索的程序合成问题，而非人工设计单一算法。",
+            "搜索出的配方会组合分解、量化、熵编码与高显著性条目保护，人类难以手工设计出同样组合。",
+            "压缩可扩展到混合模型的 recurrent 状态，并发现其中此前未被利用的低秩结构。"
+          ],
+          "conclusions": [
+            "压缩策略应按模型结构与负载定制，自动搜索优于统一手工方案。",
+            "KV 之外的 recurrent 状态是新的压缩空间，值得与 KV 一并优化。"
+          ],
+          "experiments": [
+            "RULER 32K、Qwen3.5-9B：KV 缓存压缩 291.1×，最强基线仅 16.0×。",
+            "扩展到 recurrent 状态后，总缓存占用压缩 222.6×。",
+            "在给定精度目标下自动产出配方，无需人工逐项调参。"
+          ],
+          "significance": "前缀缓存的存储效率可以像编译一样被自动搜索出来。",
+          "arxivUrl": "https://arxiv.org/abs/2612.03651",
+          "pdfUrl": "https://arxiv.org/pdf/2612.03651.pdf",
+          "takeaway": "智能体搜索压缩配方，Qwen3.5-9B 上 KV 压缩 291×（基线 16×），总缓存 222.6×。",
+          "keyExperiment": "RULER 32K 上 291.1× KV 压缩 vs 最强基线 16.0×；含 recurrent 状态总缓存 222.6×。",
+          "channel": "AI Infra",
+          "index": 2
+        },
+        {
+          "title": "Cadence: Regulating the Speculation Externality in LLM Serving",
+          "score": 4.5,
+          "category": "cs.DC",
+          "date": "2026-12-03",
+          "authors": "Swapnil Gandhi, Christos Kozyrakis",
+          "institutions": "Stanford University, NVIDIA",
+          "abstract": "投机解码用小模型起草、目标模型一次验证，能提升平均吞吐，但存在“投机外部性”：批内每个请求都要等同一个 decode step，某个请求的 draft token 拉长了整个 step 的延迟，而只有 draft 被接受的请求才回本。接受率随请求与时间波动，接受太少的请求会比自回归解码更慢。Cadence 是逐步控制器，给每个请求的“延迟”（相对 AR 步丢掉的时间）设上限；由于每步至少为每个请求生成一个 token，一步带来的额外延迟上限在起草前就已知，这些上限因此可归约为一个允许的 step 延迟，由最接近上限的请求决定。",
+          "contributions": [
+            "定义并量化“投机外部性”：step 延迟超出单 token AR 步的部分由全批共担。",
+            "提出 per-step 控制：把每请求延迟上限归约为单一 step 延迟预算，再在预算内填空。",
+            "all-or-none floor 保证有 headroom 时每个请求的第一个 draft token 必被验证，避免小请求被饿死；剩余预算按离线接受曲线以效用排序分配。"
+          ],
+          "conclusions": [
+            "投机解码的吞吐收益可以用请求级公平约束“调压”，而不牺牲平均吞吐。",
+            "回归率（变慢请求的比例）应作为投机解码的运维指标，被显式控制。"
+          ],
+          "experiments": [
+            "Qwen3-32B 高负载（平均 33.8 req/s）：吞吐 1.30× 于 AR，1.26× 于 SGL-SD。",
+            "回归请求比例从 SGL-SD 的 31.4% 降到 0.53%。",
+            "112 请求的单步实验中，SGL-SD 吞吐仅 +13% 却有 26% 请求变慢，Cadence 消除该退化。"
+          ],
+          "significance": "投机解码进入多租户服务时，尾部回归比平均吞吐更该被治理。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04294",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04294.pdf",
+          "takeaway": "给每个请求设延迟上限，吞吐仍比 SGL-SD 高 26%，回归率 31.4%→0.53%。",
+          "keyExperiment": "Qwen3-32B、33.8 req/s 下吞吐 1.26× 于 SGL-SD，回归比例 31.4%→0.53%。",
+          "channel": "AI Infra",
+          "index": 3
+        },
+        {
+          "title": "Multi-Signal Internal-State Online Quality Monitoring for LLM Serving",
+          "score": 4.2,
+          "category": "cs.LG",
+          "date": "2026-12-03",
+          "authors": "Yibo Zhao, Nengneng Yu, Sixian Xiong, Yunze Zhao, Zaoxing Liu",
+          "institutions": "University of Maryland, College Park",
+          "abstract": "内部状态探针能在生成过程中以远低于文本判官的代价标记幻觉、不安全输出与提示注入；生产部署需要同时跑很多探针，按请求选择、读取不同层与 token 的激活。但服务引擎在连续批处理上回放 CUDA graph，没有干净途径取激活：host hook 放弃 graph 回放，图内探针 kernel 拖慢每个解码步，数据采集层固定复制若干层而不管是否有监控需要。MISO 的核心思想是按“观测”（某请求在某层某步的激活）而非按探针来集成监控：把活跃监控编译成每步的采集计划，在不变的 CUDA graph 内每处只抓一次，图外共享给多个监控。",
+          "contributions": [
+            "提出按 observation 而非 probe 的集成抽象，解决探针需求稀疏、重叠时的重复采集。",
+            "在保持 CUDA graph 不变的前提下抓激活，避免 graph 回放退化与每步额外 kernel 开销。",
+            "用采集计划实现按需分层、按 token 捕获，导出字节数远小于静态采集。"
+          ],
+          "conclusions": [
+            "在线监控可以做到近乎零开销，并支持任意组合的多探针。",
+            "监控能力可直接用于安全防护：抑制多智能体间的越权传播。"
+          ],
+          "experiments": [
+            "vLLM 上默认增加 TPOT 中位数 ≤0.4%，16 监控压力下 1.4–3.8%；图内 kernel 方案为 8.6–13.4% 且只支持 9/16 个监控。",
+            "导出字节数比静态采集少 67×。",
+            "支撑的 AutoGen 多智能体护栏把劫持传播从 52% 降到 8%。"
+          ],
+          "significance": "服务的可观测性不再是性能税，安全探针可以常开。",
+          "arxivUrl": "https://arxiv.org/abs/2612.03021",
+          "pdfUrl": "https://arxiv.org/pdf/2612.03021.pdf",
+          "takeaway": "按观测而非探针抓激活，vLLM 上 TPOT 只增 0.4%，护栏把劫持传播 52%→8%。",
+          "keyExperiment": "16 监控压力下 TPOT +1.4–3.8%（图内 kernel 8.6–13.4%），导出字节少 67×，劫持传播 52%→8%。",
+          "channel": "AI Infra",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Far, Not Just Long: What Limits Long-Context Speculative Decoding",
+          "score": 4.6,
+          "category": "cs.CL",
+          "date": "2026-12-03",
+          "authors": "Xiaolin Lin, Kai-Chiang Wu, Freddy Gabbay, Shaoyi Huang, Bing Li, Grace Li Zhang",
+          "institutions": "TU Darmstadt, NYCU, The Hebrew University of Jerusalem, Stevens Institute of Technology, TU Ilmenau",
+          "abstract": "投机解码用小 drafter 起草、目标模型一次验证来加速 LLM；但常用 drafter 在长输入上接受率急剧下降，而目标模型本身处理得很好。作者发现这一下降主要来自“距离”：只要 drafter 需要的文本落在它的“有效范围”（训练中见过的最远距离、且能 attend 到）内，接受率就保持；一旦更远就大幅丢失。更长的输入也会降低接受率，但影响较小。他们在 EAGLE-3、DFlash、DSpark 等多个目标模型上观察到这条“邻近律”，无论范围由训练还是注意力窗口决定。由此得到放置原则：把需要的文本放进有效范围即可恢复大部分接受率。",
+          "contributions": [
+            "发现并验证“邻近律”：长上下文下 drafter 接受率由所需文本与当前的距离决定，而非单纯的序列长度。",
+            "提出“放置原则”——把所需文本搬进 drafter 有效范围，即可恢复大部分丢失的接受率。",
+            "给出训练无关、无损的 FreeLong：目标模型用自身注意力挑出所需句子，drafter 只读这些句子加最近 token（2K 工作集）。"
+          ],
+          "conclusions": [
+            "长上下文投机解码的瓶颈是 drafter 的感受野，而不是目标模型的能力。",
+            "无需重训 drafter 即可大幅提升长上下文接受率，且输出无损。"
+          ],
+          "experiments": [
+            "10 个已发布 drafter、32K/128K：RULER 上接受率提升到原始的 1.8–2.6×，AgentLongBench 上 1.2–2.6×。",
+            "SGLang 中解码比裸目标模型快 1.6–6.6×，比原 drafter 快 1.2–2.3×。",
+            "工作集仅 2K token，训练无关且不改变输出。"
+          ],
+          "significance": "长上下文投机解码的收益可以靠“把相关文本搬到 drafter 眼前”拿回来。",
+          "arxivUrl": "https://arxiv.org/abs/2612.03576",
+          "pdfUrl": "https://arxiv.org/pdf/2612.03576.pdf",
+          "takeaway": "接受率掉的是“距离”不是“长度”：把关键句搬进有效范围，接受率回到 1.8–2.6×。",
+          "keyExperiment": "128K 上下文解码比原 drafter 快 1.2–2.3×、比裸模型快 1.6–6.6×。",
+          "channel": "Algorithms",
+          "index": 5
+        },
+        {
+          "title": "LinearSpec: Drafting from the Target's Memory for Long-Context Speculative Decoding in Hybrid Vision-Language Models",
+          "score": 4.4,
+          "category": "cs.LG",
+          "date": "2026-12-03",
+          "authors": "Haiyu Wang, Sai Qian Zhang, Steven Li",
+          "institutions": "Meta AI, New York University",
+          "abstract": "投机解码能加速视觉语言模型且不改变输出，但 DFlash 这类块式 drafter 随上下文扩展性差：每个 drafter 都自建 prompt 的 KV cache，既占显存又要 prefill，且接受率随文档变长而下降。混合 VLM 本身就有上下文的“记忆”：Gated DeltaNet（GDN）层的定长状态与少数全注意力层的 KV cache。LinearSpec 直接就地读这份记忆而不自建：其四层从目标 VLM 顶部四层（三个 GDN 加最后一个注意力层）出发，续接目标的 GDN 状态并 attend 到那个注意力层的 KV cache，因此无需自己的 KV cache 与 prefill。一个 entry projection 估计这些层的输入，顺序 GDN head 让每个 draft 以之前的 draft 为条件。",
+          "contributions": [
+            "观察到混合 VLM 的 GDN 状态加少量全注意力 KV 已是现成的上下文记忆，drafter 可直接复用。",
+            "设计四层 drafter（3 GDN + 1 注意力）就地续接目标状态，零 draft KV cache、零额外 prefill。",
+            "用 entry projection 与顺序 GDN head 处理“从目标中间层起跑”的输入以及多 token 之间的依赖。"
+          ],
+          "conclusions": [
+            "长上下文下 drafter 的额外成本可近乎归零：不占额外显存、不做额外 prefill。",
+            "空出的显存可换成更高并发，这是端到端收益的一部分。"
+          ],
+          "experiments": [
+            "SGLang、Qwen3.5-4B：短 prompt 上与 DFlash 持平；128K token 页面图像文档上比 DFlash 快 17%，比 DSpark 快 9%。",
+            "对表格、图表、图形的文档问答收益稳定，无字幕视频上收益很小。",
+            "收益可迁移到 Qwen3.5-2B 与 9B。"
+          ],
+          "significance": "混合架构的 recurrent 状态不只是长上下文建模手段，本身就是投机解码的免费草稿记忆。",
+          "arxivUrl": "https://arxiv.org/abs/2612.02985",
+          "pdfUrl": "https://arxiv.org/pdf/2612.02985.pdf",
+          "takeaway": "drafter 不再自带 KV：续接目标的 GDN 状态，128K 文档上比 DFlash 快 17% 且省显存。",
+          "keyExperiment": "Qwen3.5-4B、128K 页面图像文档：比 DFlash 快 17%，比 DSpark 快 9%。",
+          "channel": "Algorithms",
+          "index": 6
+        },
+        {
+          "title": "StratEdit: Curing Overthinking via 0.3% Weight Edits Without RL",
+          "score": 4.3,
+          "category": "cs.LG",
+          "date": "2026-12-03",
+          "authors": "Qihong Lin, Xinyu Xie, Huabing Yan",
+          "institutions": "Huawei Technologies",
+          "abstract": "长链式思维推理模型存在严重的“过度思考”，抬高延迟，并引发反复自我怀疑，导致循环截断与自我推翻。现有解码截断与提前退出探针无法重塑底层推理节奏，而在线长度惩罚强化学习需要昂贵验证器且训练不稳。StratEdit 是无需 RL、无需答案的静态权重编辑方法，推理零开销：从按难度分层的 rollout 中提取与长度耦合的 Fisher 方向，对不足 0.3% 的权重做一次校准更新，从而重塑模型“何时停止思考”。",
+          "contributions": [
+            "把“过度思考”从解码期约束转为权重空间的一次性编辑，推理零额外开销。",
+            "用 easy-stratified rollout 提取长度耦合 Fisher 方向，避开 RL 的验证器依赖与训练不稳定。",
+            "单次校准更新、不足 0.3% 权重，且从数学 prompt 提取的编辑可迁移到逻辑与非数学任务。"
+          ],
+          "conclusions": [
+            "推理节奏（何时停）是可编辑的模型属性，不一定需要 RL。",
+            "稀疏 MoE 上这类编辑还有正向迁移，而稠密模型上主要表现为保精度。"
+          ],
+          "experiments": [
+            "Qwen3-8B 与 Qwen3.5-35B-A3B：思考长度降 57%，简单题答后回溯从 14–20 次降到约 4 次。",
+            "难易题长度比从约 3.0× 扩到 4.2–4.3×，模型自发区分难度。",
+            "稠密 8B 保精度；35B 稀疏 MoE 每个留出基准都提升（blind MATH +10.1 pp），通用困惑度仅 +0.05%。"
+          ],
+          "significance": "过度思考可以用 0.3% 权重的编辑治好，不必付 RL 的代价。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04220",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04220.pdf",
+          "takeaway": "0.3% 权重的一次 Fisher 校准编辑：思考长度 −57%，blind MATH +10.1pp，困惑度只 +0.05%。",
+          "keyExperiment": "思考长度降 57%，答后回溯 14–20→约 4 次，35B MoE blind MATH +10.1pp。",
+          "channel": "Algorithms",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Lightning Context Parallel",
+          "score": 4.8,
+          "category": "cs.DC",
+          "date": "2026-12-03",
+          "authors": "Aryan V S, Guande He, Tianpei Gu, Nan Liu, Chris Rockwell, Yanke Song, Xun Huang",
+          "institutions": "Roblox",
+          "abstract": "上下文并行（CP）把序列切分到多 GPU 上，交换 Q/K/V 或部分输出，从而把注意力扩展到长序列。现有实现保持注意力 kernel 不变，用独立集合通信加布局拷贝来搬数据，导致 kernel 等传输，或与他 stream 上的集合通信抢 SM。LCP 把通信融进单个 FlashAttention-4 kernel，支持 Ulysses、K/V all-gather、pass-Q 与统一 CP 算法：每个 thread block 里，一个 FA4 用不到的 warp 按注意力期望的布局把 Q/K/V 经 NVLink 写进对端 GPU，计算 warp 边到边算；当 GPU 为别人的 token 算注意力时，kernel 直接把完成的输出 tile 写回对端内存，并在 kernel 内合并部分输出。",
+          "contributions": [
+            "把 CP 的通信与注意力计算融合进单一 FA4 kernel，消除独立集合通信与中间布局拷贝。",
+            "用 warp 特化实现“空闲 warp 搬运、计算 warp 边收边算”，让全部 SM 都留在注意力上。",
+            "覆盖四类主流 CP 算法（Ulysses、K/V all-gather、pass-Q、统一），并把输出 tile 回写与部分输出合并放进 kernel。"
+          ],
+          "conclusions": [
+            "CP 的瓶颈是通信与 kernel 的耦合方式，而非带宽本身——融合即可回收这部分损失。",
+            "收益在视频与扩散等长序列负载上最大，LLM prefill 上相对较小。"
+          ],
+          "experiments": [
+            "2/4/8 张 B200 上，相对 13 个开源 CP 库中最快者，kernel 几何平均加速 1.12×/1.23×/1.39×。",
+            "vLLM-Omni、SGLang、FastFrames 中前向延迟最多降 15%（双向视频）、28%（流式视频）、35%（图像扩散）。",
+            "LLM prefill 场景延迟降 4–17%，无需额外 stream 或额外 CUDA 扩展。"
+          ],
+          "significance": "长序列并行的通信开销可以被“塞进”注意力 kernel，而不必另起一条流水。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04363",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04363.pdf",
+          "takeaway": "用 FA4 空闲 warp 边搬边算，8×B200 比最快开源 CP 库快 1.39×，流式视频延迟降 28%。",
+          "keyExperiment": "8 张 B200 几何平均 1.39× 于 13 个开源 CP 库；流式视频降 28%，图像扩散降 35%。",
+          "channel": "Architecture",
+          "index": 8
+        },
+        {
+          "title": "SMART-Sharding: Scaling Per-tensor Sharding Search in LLM Training with Symbolic Dynamic Programming",
+          "score": 4.6,
+          "category": "cs.DC",
+          "date": "2026-12-03",
+          "authors": "Kimia Noorbakhsh, Samuel Kushnir, Kavya Sreedhar, Suvinay Subramanian, Mohammad Alizadeh",
+          "institutions": "MIT, Google DeepMind, Google",
+          "abstract": "前沿大模型训练把权重与激活切分到上千颗芯片上，切分决策在严格显存约束下决定通信代价与训练效率。常规框架把网络轴绑定成静态并行角色（FSDP、TP、EP）并在一层内统一，排除了可能更快的切分策略。SMART-Sharding 让集群级 per-tensor 切分搜索变得可行：把局部 roofline 公式编译成可复用的符号代价表，再跑显存感知的动态规划求最小时间可行方案，而不必枚举完整方案；代价表建一次即可跨拓扑复用，使搜索从不可行变为秒级。",
+          "contributions": [
+            "把 per-tensor 切分搜索从“枚举不可行”变成“符号代价表加动态规划”。",
+            "代价表只构建一次即可跨拓扑复用（206 秒），搜索降到 CPU 上的秒级。",
+            "允许网络轴不再绑定固定并行角色，从而发现常规策略之外的切分方案。"
+          ],
+          "conclusions": [
+            "“一层一套并行策略”的绑定明显次优，逐张量粒度还能再拿 20–80%。",
+            "符号化加 DP 是可扩展到三万芯片级拓扑的实用搜索方法。"
+          ],
+          "experiments": [
+            "建模 32768 芯片 TPU 集群：代价表构建 206 秒，3D torus 拓扑上单次搜索 2.1×10^34 个候选，CPU 中位数 92 秒。",
+            "5 个前沿 MoE 模型上预测每层 1.22–1.78× 加速（相对最优常规策略）。",
+            "在常规方法找不到可行方案的拓扑上仍能给出可行计划。"
+          ],
+          "significance": "大规模训练的并行策略应当按张量搜索，而不是按层套模板。",
+          "arxivUrl": "https://arxiv.org/abs/2612.02689",
+          "pdfUrl": "https://arxiv.org/pdf/2612.02689.pdf",
+          "takeaway": "符号代价表加显存感知 DP，在 3.2 万芯片 TPU 上秒级搜出比 FSDP/TP/EP 快 1.22–1.78× 的切分。",
+          "keyExperiment": "32768 芯片 TPU、5 个 MoE 模型预测每层 1.22–1.78×；2.1e34 候选搜索中位 92 秒。",
+          "channel": "Architecture",
+          "index": 9
+        },
+        {
+          "title": "MiniMesh: Breaking Interconnect, DVFS, and Routing Walls for Distributed LLM Inference on Commodity Apple Silicon Clusters",
+          "score": 4.4,
+          "category": "cs.DC",
+          "date": "2026-12-03",
+          "authors": "YinChing Zhao, YangKuang Ou, Kenny Gao, Yuanjie Wu",
+          "institutions": "Basis Bilingual School Shenzhen",
+          "abstract": "在 7 台 16GiB 的 Apple M4 Mac mini 上交互式服务稠密（27B 8bit，27.48 GiB）与稀疏 MoE（35B-A3B 4bit，19.03 GiB）模型，会撞上三道被数据中心并行假设掩盖的墙：Thunderbolt 4 双速悬崖——macOS 三层转发把 11.01 Gbps 的一跳链路塌到 424–186 Mbps，比千兆以太网（915 Mbps）还慢；M4 两级 GPU DVFS 崩溃——流水线空闲 6–7 ms 后频率从 1577 掉到 799 MHz，使朴素张量并行反而退到流水并行之下（2.03 tok/s）；MoE 的 prefill 到 decode 路由漂移——prefill 的 Top-16 专家只覆盖 decode 分派的 28.6%±4.5%，专家并行把 decode 线流量放大 91.8×。MiniMesh 围绕这三道墙共设计。",
+          "contributions": [
+            "系统量化商品硬件集群的三道墙：互连转发悬崖、GPU DVFS 崩溃、MoE 路由漂移。",
+            "用双 fabric 环与一跳拓扑把通信压回单跳，规避 macOS 三层转发的性能塌陷。",
+            "Single-Pass Snapshot Rollback 实现零权重读取的投机验证提交；decode-only keep-warm 抑制 DVFS 掉频。"
+          ],
+          "conclusions": [
+            "商品级 Apple Silicon 集群能跑大模型交互服务，但必须按硬件缺陷重设计并行与调度。",
+            "保持拓扑内 bitwise 一致，可以把投机验证做成无损。"
+          ],
+          "experiments": [
+            "7 台 M4（等效原 64）：27B q8 上 9.35±0.11 tok/s（2.64× 于 stock TB4），GPU 每 token 能耗低 41.6%。",
+            "35B-A3B：23.63±0.24 tok/s（1.55× 于未调优 PP=7，13.96× 于 EP=7），stock mlx_lm 在该配置下直接磁盘换页失败。",
+            "40 条公开 prompt：q8 平均 11.61±3.41 tok/s（3.38× 于 PP=7），HumanEval 上 27.30 tok/s（1.71×），通过率与 PP=7 持平。"
+          ],
+          "significance": "消费级 Mac mini 集群经软硬协同后可当低成本推理节点。",
+          "arxivUrl": "https://arxiv.org/abs/2612.03838",
+          "pdfUrl": "https://arxiv.org/pdf/2612.03838.pdf",
+          "takeaway": "三道墙逐个绕开，7 台 M4 Mac mini 跑到 9.35 tok/s（2.64×），35B-A3B 达 23.63 tok/s。",
+          "keyExperiment": "27B q8 9.35 tok/s（2.64×）、35B-A3B 23.63 tok/s（1.55×），每 token 能耗低 41.6%。",
+          "channel": "Architecture",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
