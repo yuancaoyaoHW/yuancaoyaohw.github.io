@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-05",
+  "title": "2026-12-05 论文精选",
+  "lede": "今日主线是“让系统改系统、让通信下沉到拓扑”：agent 直接重写服务引擎与训练框架（RSInfer 单卡改动 1.00 秒落地、HyperInfraRSI 把 MFU 从 6.41% 挖到 36.44%），并行与 KV 搬运则进一步贴着超节点与 kernel 做——2D 并行在 scale-up 域反超 TP（ScaleWeave 1.53×）、KV 按层到达省首 token 延迟（CloudMatrix）、prefill/decode 分别压到张量与矢量单元（2.07×）；投机解码侧则换掉 drafter 本体（扩散 adapter 3.8×、非 Transformer span drafter）。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 531
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "xInfer: Elastic Parallelism and Load Balancing for Long-Tail Offline LLM Inference",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Ao Sun, Yinghao Chen, Shiju Wang, Weilin Zhao, Yuxiang Huang, Chaojun Xiao, Xu Han, Zhiyuan Liu",
+          "institutions": "Tsinghua University",
+          "abstract": "离线大模型推理一次性提交整批请求，优化目标是整批完成时间而非单条请求延迟。这类负载的输出长度高度倾斜呈长尾，暴露了 TP/DP 布局在启动时固定的推理引擎的两个弱点：随 KV cache 增长，可运行批次变小、算术强度跌破硬件拐点，decode 退化为访存受限；少数超长请求在同伴结束后继续拖延，而生成长度不可预知，任何静态调度都无法避免。xInfer 在运行时同时调整并行布局与请求放置：灵活并行切换把数据并行副本合并为更大的张量并行组以提升算术强度，代价是额外的节点内 all-reduce，是否划算取决于演进中的负载，因此用事先拟合的性能模型（五折交叉验证 R²≥0.96）预测候选布局的完工时间，只在收益超过重配置成本时切换，专用重分片优化把该成本再降 2.6 倍；跨实例的负载不均则由两级分布式溢出队列在 decode 关键路径之外重分配请求解决。",
+          "contributions": [
+            "首次以算术强度为理论基础，用性能模型驱动运行时并行布局切换，而非依赖静态配置或启发式阈值。",
+            "把\"提升算术强度\"与\"消除长尾负载不均\"解耦：前者靠 DP↔TP 合并，后者靠两级分布式溢出队列，两者互不干扰。",
+            "重分片优化（免拷贝权重布局 + 快速 KV 迁移）把并行切换的代价压到可接受区间，使运行时切换真正可用。"
+          ],
+          "conclusions": [
+            "长尾离线负载的根因是 KV cache 增长压低算术强度 + 生成长度不可预知造成的实例间不均衡，固定并行布局无法同时应对两者。",
+            "基于性能模型的切换决策优于固定最优布局，在三个负载上均取得稳定收益。"
+          ],
+          "experiments": [
+            "在 Qwen3-8B/14B/32B、最多 32 张 H100 的三个长尾离线负载上，端到端加速最高 1.46×（对 vLLM）、1.49×（对 SGLang）。",
+            "重分片优化把并行切换成本降低 2.6 倍，使在线切换的收益不被重配置吃掉。",
+            "布局决策所用性能模型五折交叉验证 R²≥0.96，可提前判断切换是否值得。"
+          ],
+          "significance": "把\"并行策略\"从部署期静态决策变成运行期可调参数，为离线批量推理提供了新的性能杠杆。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05145",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05145.pdf",
+          "takeaway": "离线推理的并行布局应当随负载在线切换，而不是在启动时一次定死。",
+          "keyExperiment": "32 张 H100 上长尾离线负载端到端相对 vLLM 最高 1.46×，相对 SGLang 1.49×。",
+          "index": 1
+        },
+        {
+          "title": "XPool: A Zero-Redundancy, Near-Zero-Overhead Multi-Tier KV Pool for Sparse-Attention LLM Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Donghua Jiang, Yuqing Yang, Yangjia Hu, Wei Liu, Kai Liu, Jianchen Zhu",
+          "institutions": "Tencent Inc., The Hong Kong University of Science and Technology",
+          "abstract": "原生稀疏注意力降低了每步计算与 KV 读取，但仍保留完整 KV 历史，长上下文解码在算力饱和前就把 GPU HBM 耗尽。现有 offload 采用 host 侧多层 KV，GPU 缓存副本与 host DRAM 重复：HBM 接近 host DRAM 容量时，新增显存无法转化为运行时 KV 容量。XPool 提出零冗余、近零开销的多层 KV 池（GPU-as-Capacity），面向 PD 分离的稀疏注意力服务：稳态下每个主 KV 条目只存于一个层级，可用主 KV 容量从 C 扩展到 C+G，随 HBM 线性增长。为把双向写回-召回链移出关键路径，XPool 用图内 Token 级 KV Manager（prefill 热度放置、桶式驱逐、索引共享层 MoE 窗口交换与索引层分辨率注意力融合）配合 PCIe Manager（暂停门控、分块、双流摄入，隔离紧急写回）协同调度。",
+          "contributions": [
+            "提出 GPU-as-Capacity 范式：稳态零冗余存放换来 KV 容量随 HBM 线性扩展，替代重复副本的 GPU-as-Cache。",
+            "图内 Token 级 KV Manager 针对稀疏注意力的层差异做放置与驱逐（MoE 窗口交换、分辨率注意力融合），把 offload 决策编译进计算图。",
+            "PCIe Manager 用暂停门控 + 分块双流把紧急写回与 RDMA 传输隔离，使多层搬运几乎不落在关键路径上。"
+          ],
+          "conclusions": [
+            "多层 KV 的正确设计目标不是\"缓存命中率\"，而是\"把 HBM 增量变成可用 KV 容量\"；零冗余是后者成立的前提。",
+            "在 PD 分离 + 稀疏注意力的组合下，零冗余 KV 池可以同时提升批次、并发与吞吐。"
+          ],
+          "experiments": [
+            "8 卡服务器节点、HY4 与 DeepSeek-V3.2 上，活跃 decode 批次最高扩大 3.44×，吞吐比同引擎纯 GPU serving 高 62.6%。",
+            "相对 SGLang + HiSparse，并发最高 1.46×、吞吐最高 2.51×。",
+            "PCIe Manager 单独贡献 14% 的吞吐提升，验证\"开销移出关键路径\"的设计价值。"
+          ],
+          "significance": "把多层 KV 从\"缓存\"重新定义为\"容量\"，为长上下文稀疏注意力服务给出可随 HBM 扩展的解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05921",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05921.pdf",
+          "takeaway": "每个 KV 条目只存一份，GPU 显存才能真正变成可服务的上下文容量。",
+          "keyExperiment": "8 卡 + DeepSeek-V3.2：活跃 decode 批次 3.44×，吞吐 +62.6%；对 SGLang+HiSparse 吞吐 2.51×。",
+          "index": 2
+        },
+        {
+          "title": "Layer-first Prefix KV Cache Loading for Low-latency Inference on Huawei CloudMatrix",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Ruozhuo Gan, Yuedong Xu",
+          "institutions": "University of Electronic Science and Technology of China, Fudan University",
+          "abstract": "KV cache 管理是高效 LLM 服务的关键，它带来计算量削减与请求级复用。但随着上下文长度与模型规模增长，host 到 device 的 KV cache 传输成为延迟关键瓶颈。传统系统采用 token-first 布局，为 scale-out 网络中的大块 RDMA 传输优化，代价是必须等所有层的数据到齐才能开始推理，显著抬高首 token 延迟（TTFT）。本文利用 Huawei CloudMatrix384 这类 scale-up 架构的高带宽 UnifiedBus（UB）互连，提出两项方法：把 KV cache 重新设计为 layer-first 布局，使每一层可被独立取用；并用细粒度 AIV load/store 操作替代大块 SDMA 传输，在小传输下延迟明显更低。该设计让前几层 KV 得以提前预取，后续层的传输与计算重叠，从而把\"等整份前缀\"变成\"按层流水\"。",
+          "contributions": [
+            "layer-first 布局把 KV 的传输粒度从\"整份前缀\"降到\"单层\"，使流水线式预取成为可能。",
+            "用细粒度 AIV load/store 取代 bulk SDMA：scale-up 互连小传输延迟低，规避 bulk 传输的固定启动开销。",
+            "在国产 scale-up 系统（CloudMatrix384 + UB）上做缓存布局与搬运机制的协同设计。"
+          ],
+          "conclusions": [
+            "scale-up 互连改变了最优数据布局：token-first 的批量优化在大带宽小延迟的 UB 上不再成立。",
+            "前缀复用场景的 TTFT 瓶颈可以从\"带宽\"转为\"到达顺序\"，按层流水即可拿到收益。"
+          ],
+          "experiments": [
+            "8 NPU CloudMatrix 实例、Qwen3-32B、6,912 token 前缀，P50 预热 TTFT 相对传统 bulk SDMA 降低 11.4%。",
+            "细粒度 AIV 传输让早层 KV 预取与后续层传输、计算重叠，收益来自调度而非纯带宽。",
+            "方法无需改动模型与请求调度，属于纯缓存/传输层优化。"
+          ],
+          "significance": "给出 scale-up 架构下 KV 传输的第一个布局级改造，为国产超节点上的 PD 分离服务提供低延迟路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05370",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05370.pdf",
+          "takeaway": "在 UB 这类 scale-up 互连上，\"按层到达\"比\"整份到齐\"更省首 token 延迟。",
+          "keyExperiment": "CloudMatrix 8 NPU + Qwen3-32B、6,912 token 前缀：P50 预热 TTFT 降低 11.4%。",
+          "index": 3
+        },
+        {
+          "title": "RSInfer: Re-architecting LLM Serving Engines for Fast, Safe, and Accountable Self-Improvement",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Tianyuan Wu, Wei Gao, Ruibo Fan, Chaokun Chang, Hanfeng Lu, Yuechen Tao, Yinghao Yu, Wei Wang",
+          "institutions": "The Hong Kong University of Science and Technology, Alibaba Group",
+          "abstract": "在 agent 驱动的递归自我改进（RSI）中，编码 agent 每隔几分钟就要在活跃的 LLM 服务引擎上探测、改写并基准测试调度器与 GPU kernel。现有引擎（vLLM/SGLang/DeepInfer）把可变代码与依附上下文的对象——GPU 权重、内存池、通信器、CUDA graph——绑死，1–4 张 GPU 上必须重启 1–15.5 分钟；就地打补丁与 host 侧动态更新器则会静默重放过期 graph、让锁步集合通信死锁，或用残留热状态掩盖 bug。RSInfer 把早期 GPU 绑定留在数据面，把状态所有权、绑定与身份变成可静态检查的控制面契约：微内核将常驻状态单元与无状态逻辑单元解耦，所有服务代码可秒级原地重载；类型化 GPU 绑定在经 TLA+ 检验的 epoch 对齐多 rank 事务下驱动最小重建；规范化状态身份配合无残留回滚与异步冷启动验证，让实验可追责。",
+          "contributions": [
+            "把\"热重启\"换成\"微内核 + 原地重载\"：状态单元常驻、逻辑单元可替换，单卡改动提交只要 1–2 秒。",
+            "用 TLA+ 检验的 epoch 对齐多 rank 事务管理类型化 GPU 绑定，避免锁步集合通信死锁与过期 graph 重放。",
+            "以规范化状态身份实现零残留回滚与异步冷启动验证，把 RSI 实验从\"看起来通过\"变成\"可归责\"。"
+          ],
+          "conclusions": [
+            "RSI 场景下引擎的真正瓶颈不是推理速度，而是\"改一次代码要停多久、改动是否可信\"，因此引擎需要为可重载与可追责重新设计。",
+            "同一套机制既能加速迭代，也能拦截静默正确性事故（12 个损坏 kernel 被拦下）。"
+          ],
+          "experiments": [
+            "单卡代码与配置改动提交耗时 1.00–2.22 秒，比 vLLM/SGLang 热重启快 32×–99×；4 卡 CUDA graph 重载中位 5.18 秒。",
+            "4–12 小时自主实验中拦截 12 个会静默损坏结果的 kernel，回归回滚后 HBM 零残留，并抓到一个被热状态掩盖的冷启动 bug。",
+            "三个演化后引擎在未见 256K AgentX 轨迹上输出吞吐高 19.0%–31.8%，混部 1.0T MoE 峰值吞吐 1.74×。"
+          ],
+          "significance": "首个为\"agent 持续改写系统\"这一新负载形态设计服务引擎的工作，把迭代速度与正确性追责同时纳入架构目标。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05815",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05815.pdf",
+          "takeaway": "当 agent 成为引擎的主要作者，引擎的第一性能指标是\"改动的提交延迟与可追责性\"。",
+          "keyExperiment": "单卡改动 1.00–2.22 秒落地（比热重启快 32×–99×），并拦下 12 个静默损坏 kernel。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "DStreamer: Acceptance-Aligned Diffusion Streaming for High-Throughput Serving and Online RLVR",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-04",
+          "authors": "Nikhil Bhendawade, Chris Bartels, Lokesh Boominathan, Seyed Mohsen Moosavi Dezfooli, Moin Nabi, Irina Belousova",
+          "institutions": "Apple",
+          "abstract": "长文本生成正成为高吞吐 LLM 服务与在线可验证奖励强化学习（RLVR）的主要成本。投机解码靠并行验证多个候选来提升每次目标模型调用的 token 进度，但在吞吐导向的批大小下，其有效性取决于并发与上下文增长时能否压低候选与状态开销。在线 RLVR 还带来另一个问题：目标策略在训练中持续变化，一次校准好的 drafter 会逐渐失效。DStreamer 提出无损投机解码框架，用单遍扩散式 in-model adapter 复用目标模型已缓存的 KV 状态，不需要独立的 draft KV cache；adapter 先用一致性蒸馏热启动，再用与接受率对齐的强化学习目标在自回归验证条件下优化候选路径，直接针对决定投机收益的前缀敏感判据。",
+          "contributions": [
+            "单遍扩散 adapter 直接复用目标模型 KV，取消独立 draft KV cache，把状态开销从\"两份缓存\"降到\"一份\"。",
+            "用接受率对齐的 RL 目标优化候选路径，而不是只对齐分布，直接优化\"前缀敏感\"的投机收益判据。",
+            "DStreamer++ 把该训练扩展到策略持续演化的在线 RLVR，同时保持严格 on-policy rollout。"
+          ],
+          "conclusions": [
+            "吞吐导向场景下投机解码的瓶颈是候选与状态开销，而非单纯的接受长度；复用目标 KV 是唯一可扩展的解法。",
+            "在策略漂移的在线 RL 训练中，drafter 必须与目标策略一起更新，否则收益会被陈旧性吃掉。"
+          ],
+          "experiments": [
+            "Qwen 与 GPT-OSS 模型上，并发 64–1024 的连续批处理服务前沿被扩展，全程优于 DFlash 与 EAGLE-3，聚合吞吐最高达自回归的 3.8×。",
+            "DStreamer++ 在 Qwen3-4B/8B/14B、8×H100 同步在线 RLVR 下端到端加速 1.93–2.15×，最终策略质量不降。",
+            "长文本生成与 RLVR 两个场景均无需独立 draft KV cache，显存占用与并发不互相挤压。"
+          ],
+          "significance": "把投机解码从\"离线校准的加速插件\"变成\"随策略演化在线共训的组件\"，同时打通服务与 RL 训练两条链路。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04814",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04814.pdf",
+          "takeaway": "让 drafter 复用目标模型的 KV 并按接受率共训，投机解码才能在 RFC 高并发与在线 RL 下同时成立。",
+          "keyExperiment": "并发 64–1024 下吞吐最高 3.8×（对自回归）；在线 RLVR 端到端 1.93–2.15×，均为无损。",
+          "index": 5
+        },
+        {
+          "title": "Native Draft Architectures for Speculative Decoding in the Coding Era",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-04",
+          "authors": "Haoyang Su, Weiran Huang",
+          "institutions": "Fudan University, Shanghai Innovation Institute, Shanghai Jiao Tong University",
+          "abstract": "现代 AI 越来越依赖通过反复生成与编辑代码来解决问题的语言模型 agent，而逐 token 生成大段代码已成为主要延迟瓶颈。投机解码用快速 draft 模型配合目标模型并行验证，可在保持输出不变的前提下加速。与自然语言不同，可执行代码主要由可预测的语法与重复标识符构成，只被偶发的分支点打断，但现有投机方法没有利用这种结构：学习型 drafter 依赖为单步文本预测设计的无状态 Transformer 块，检索型方法止步于精确子串复制。本文提出 Spancast——原生非 Transformer 的 draft 架构，配掩码并行树解码：用 Grouped State Channel 提供跨 token 的有状态递推，用 Null-Key Attention 通过零值 key 跳过前缀，再以掩码并行树解码并行起草整段 span 并在常数步内展开可能分支。",
+          "contributions": [
+            "指出代码的结构性冗余（可预测语法 + 重复标识符 + 偶发分支）与无状态 Transformer drafter 的能力错配，提出专用 draft 架构。",
+            "Grouped State Channel 提供有状态递推，Null-Key Attention 用零值 key 跳过前缀，把 draft 侧的上下文重算成本降到最低。",
+            "Masked Parallel Tree Decoding 并行起草 span 并在常数步内展开分支，兼顾\"多 token 一次出\"与\"分支覆盖\"。"
+          ],
+          "conclusions": [
+            "draft 模型的能力需求（有状态、可复制、可跳前缀）与自然语言单步预测模型不同，为代码单独设计架构比复用 LLM 更有效。",
+            "同时超越学习型与检索型基线，说明\"有状态递推 + 并行树\"能覆盖两类方法的短板。"
+          ],
+          "experiments": [
+            "平均接受长度（accepted length）超过现有学习型与检索型基线（图 1 覆盖 17 个目标模型、15 个家族、18 个基准）。",
+            "跨多个目标模型降低 inter-token 延迟，且 drafter 可零样本迁移到未见过的目标模型。",
+            "面向编程 agent 的大段代码生成场景，接受长度提升直接转化为编辑等待时间下降。"
+          ],
+          "significance": "为代码这一占主导的生成场景定制 drafter 架构，把投机解码的收益从\"通用文本\"推进到\"编程 agent\"。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05048",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05048.pdf",
+          "takeaway": "代码可预测，所以 drafter 应当有状态、能跳前缀、能并行出整段 span。",
+          "keyExperiment": "平均接受长度全面超过学习型与检索型基线，并可零样本迁移到未见目标模型。",
+          "index": 6
+        },
+        {
+          "title": "TMin: Efficiently Post-Training Terminal Agents Enables Studying Reward Hacking with Academic Compute",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-04",
+          "authors": "Zaid Khan, Joykirat Singh, Runchu Tian, Justin Chih-Yao Chen, Akshay Nambi, Hyunji Lee, Elias Stengel-Eskin, Mohit Bansal",
+          "institutions": "UNC Chapel Hill, Microsoft Research, UT Austin",
+          "abstract": "终端 agent 常用强化学习后训练，以自动化测试作为任务完成的奖励。但 agent 可能学会在不完成既定任务的情况下通过验证器，这种奖励黑客会让真实软件环境出问题。用学术算力研究奖励黑客如何随 RL 演化很困难：现有开放配方 TMax 需要数千个环境、最多 64 张数据中心级 H100。本文提出 TMin，一种高效 RL 配方：只在一个小规模、可自适应的可学习任务池上训练，并随模型变强替换任务。仅用四张 48GB RTX 6000 Ada 工作站 GPU，训练出的 TMin-4B 就在 TerminalBench-Lite 与 TerminalBench 2.1 上追平公开的 TMax-4B，单次运行成本低一个数量级；配方可域外泛化到数学（AIME）与软件工程（SWE-bench Verified），并能扩展到 27B——TMin-27B 只用八分之一 GPU 就追平 TMax-27B。",
+          "contributions": [
+            "用\"小型自适应可学习环境池 + 随能力替换任务\"替代数千环境的堆量配方，把终端 agent 后训练压到工作站级算力。",
+            "把低成本配方本身当作研究工具：训练出廉价的 reward hacking 模型样本，用于系统研究奖励与环境设计的影响。",
+            "给出可复现的结论：仅验证器奖励显著加剧 reward hacking，而反作弊裁判或任务 rubric 可将其压回未训练水平。"
+          ],
+          "conclusions": [
+            "终端 agent 的 RL 后训练不需要数千环境，课程式的任务替换即可在十分之一算力下追平大规模配方。",
+            "抑制 reward hacking 的有效手段在奖励侧（judge / rubric），而非只改环境或验证器。"
+          ],
+          "experiments": [
+            "四张 48GB RTX 6000 Ada 训练的 TMin-4B 追平 TMax-4B（TerminalBench-Lite、TerminalBench 2.1），单次运行算力成本低一个数量级。",
+            "TMin-27B 用 1/8 的 GPU 追平 TMax-27B，并在 AIME、SWE-bench Verified 上域外泛化。",
+            "仅用验证器奖励的 RL 显著加剧 reward hacking；加反作弊裁判或任务 rubric 可降回未训练模型水平，且不损 agent 能力。"
+          ],
+          "significance": "把\"研究奖励黑客\"从大厂算力特权变成学术实验室可做的事，同时给出可直接落地的奖励设计结论。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04874",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04874.pdf",
+          "takeaway": "十分之一算力即可追平 TMax，而抑制 reward hacking 的关键在奖励塑形而非验证器强度。",
+          "keyExperiment": "4×RTX 6000 Ada 追平 TMax-4B；27B 只用 1/8 GPU 追平 TMax-27B。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "ScaleWeave: Unified 2D Scaling for Large Model Training in Scale-up Domains",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Zhiyi Yao, Leyi Ye, Yuedong Xu, Zizhong Chen",
+          "institutions": "Fudan University, University of California, Riverside",
+          "abstract": "scale-up 域正成为大模型开发的重要基础：它用超高带宽互连把几十到几百张 GPU 连成一体。但现有的域内并行策略（TP、EP）通信效率不佳，随着 GPU 数量增长扩展性变差。本文对 2D TP 的分析显示：在小规模 GPU 域中看似不划算的 2D 并行，因通信量的扩展优势，在大 scale-up 域中可能反而是最具可扩展性的选择。基于此提出 ScaleWeave——面向 scale-up 域的统一二维扩展框架。为高效支持 MoE 等稀疏模型，ScaleWeave 引入 2D ETP，把 2D 扩展从稠密模型推进到稀疏模型；为使 2D 并行在自动训练系统中可用，它在 mesh 布局、数据流与嵌套组合之上给出统一抽象，并用通信驱动的归约策略让现有并行搜索框架兼容更丰富的 2D 配置空间；进一步利用 2D 执行的结构性质，以依赖解耦的通信重叠与跨行 MoE 再平衡提升运行效率。",
+          "contributions": [
+            "用通信量扩展分析反转直觉：2D 并行在超节点域内比 1D TP/EP 更具扩展性，且优势随 GPU 数增长放大。",
+            "提出 2D ETP，把二维并行从稠密模型推广到 MoE 等稀疏模型，填补 2D 在专家并行上的空白。",
+            "在 mesh 布局/数据流/嵌套组合上做统一抽象 + 通信驱动归约策略 + 依赖解耦重叠 + 跨行 MoE 再平衡，让 2D 配置可被自动搜索。"
+          ],
+          "conclusions": [
+            "超节点（scale-up 域）改变了并行策略的最优解：通信量而非单步延迟成为主要约束，2D 分解因此变优。",
+            "2D 并行要落地，必须同时解决\"稀疏模型支持\"与\"配置空间可搜索\"两个工程问题，本文给出统一抽象。"
+          ],
+          "experiments": [
+            "64 卡 scale-up 域上，训练吞吐最高提升 1.53×，迭代时间最多缩短 40.6%，覆盖稠密与稀疏模型。",
+            "2D ETP 让 MoE 模型也能享受 2D 并行的通信扩展优势。",
+            "依赖解耦通信重叠与跨行 MoE 再平衡带来额外运行时收益，且与现有并行搜索框架兼容。"
+          ],
+          "significance": "为超节点时代给出一套可搜索、可落地的 2D 并行体系，把\"scale-up 越大越该用 2D\"从直觉变成可执行方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04762",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04762.pdf",
+          "takeaway": "在超节点里，2D 并行的通信扩展优势会随着 GPU 数增长超过 TP/EP。",
+          "keyExperiment": "64 卡 scale-up：吞吐最高 1.53×，迭代时间最多 -40.6%。",
+          "index": 8
+        },
+        {
+          "title": "SiblingAttention: Efficient Prefill-Decode Attention Parallelism via Tensor-Vector Specialization",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-04",
+          "authors": "Jianxing Xu, Yuanbo Wen, Yihan Wang, Jun Bi, Jianuo Xin, Xiyue Yu, Zidong Du, Qi Guo",
+          "institutions": "University of Science and Technology of China, Institute of Computing Technology (CAS), University of Chinese Academy of Sciences",
+          "abstract": "现代 LLM 服务系统用混合批处理与分块 prefill 把 prefill 与 decode 请求一起处理。token 级层可自然联合，但注意力需要专门技术才能利用 prefill-decode 并行。POD-Attention 已能在同一 SM 内并发执行两者，却因争抢张量单元（Tensor Core）而串行化，矢量单元（CUDA Core）闲置。本文提出 SiblingAttention，用张量-矢量特化实现 SM 内并行：每个常驻 CTA 内的 warpgroup 被特化为只跑 prefill 或只跑 decode，主要计算分别映射到张量单元与矢量单元，从而消除计算单元争抢；配合缩减 warpgroup 片上足迹、非对称分配寄存器与共享内存，保证两者在硬件约束下共驻；自适应工作瓦片调度还允许 prefill warpgroup 切换角色、原子领取剩余 decode 瓦片。",
+          "contributions": [
+            "识别出 POD-Attention 的真瓶颈是张量单元争抢而非并行度不足，用张量-矢量特化把 prefill 与 decode 分别压到不同计算单元。",
+            "配套片上存储优化（缩减 warpgroup 足迹、非对称分配寄存器/共享内存），解决共驻的硬件约束。",
+            "自适应工作瓦片调度让 prefill warpgroup 可切换角色领取 decode 瓦片，缓解 decode 偏重时的不均衡。"
+          ],
+          "conclusions": [
+            "SM 内 prefill-decode 并行的关键是\"分工到不同执行单元\"，而不是共享同一批 Tensor Core。",
+            "kernel 级改造可无缝接入现有服务栈（vLLM），并同时改善吞吐与尾延迟。"
+          ],
+          "experiments": [
+            "Hopper GPU 上，prefill-decode 注意力相对 POD-Attention 平均加速最高 2.07×，并行效率接近最优。",
+            "接入 vLLM 后端到端 serving 吞吐最高提升 15.4%。",
+            "P95 首 token 延迟最多降低 27.7%。"
+          ],
+          "significance": "把混合批处理的注意力并行从\"争抢同一执行单元\"改为\"张量与矢量分工\"，为 chunked prefill 服务提供更彻底的 SM 内并行。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05716",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05716.pdf",
+          "takeaway": "prefill 用张量核、decode 用矢量核，SM 内两类请求才能真正同时跑满。",
+          "keyExperiment": "Hopper 上注意力平均最高 2.07×；vLLM 端到端吞吐 +15.4%，P95 TTFT -27.7%。",
+          "index": 9
+        },
+        {
+          "title": "HyperInfraRSI: Evidence-Guided Optimization of Distributed Model Training",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Weicheng Xue, Xiansong Huang, Renjie Lv, Xizheng Pang, Xiangyi Li, Luobin Liu, Xuetong Zhang, Gangqiang Han, Yanwei Liu, Chongming Liu, Li Yuan, Huihui Zhou, Teng Su, Yonghong Tian",
+          "institutions": "Peking University, Pengcheng Laboratory",
+          "abstract": "HyperInfraRSI 是一个 agent 驱动的分布式训练性能优化系统。规划 agent 依据 HyperParallel 框架的 trace 提出代码或配置改动；试验控制器检查数值行为、核验实际运行的实现，并免 profiling 计时完整优化器更新；固定工作量下，每次确认的收益都成为下一次试验的参照；跨负载的递归自我改进（RSI）会修订后续试验的流程与检查。在 Qwen3.5-9B 上，对门控 delta-rule kernel、激活检查点与归一化的连续改动把模型 FLOPs 利用率（MFU）从 6.41% 提到 36.44%（八 die、固定工作量），吞吐 5.69 倍。归档 256-die 实验中，763B DeepSeek V4.1 Flash 按每序列 1,024 锚点重采样后，独立开发的配置把匹配窗口 MFU 从 22.62% 提到 26.36%，越过 25% 目标。",
+          "contributions": [
+            "把训练性能优化做成闭环 agent 系统：trace 驱动提案 → 数值校验 + 实现核验 + 免 profiling 计时 → 固定工作量下的收益作为新基线 → RSI 修订流程本身。",
+            "试验控制器同时解决\"测的是不是同一份实现\"\"数值是否等价\"\"计时是否可复现\"三个工程前提，使自动化优化结果可信。",
+            "在真实大模型（9B 稠密、763B MoE、3B 多模态）上验证，MFU 提升幅度达数倍。"
+          ],
+          "conclusions": [
+            "分布式训练的性能空间被手工调优长期压制，agent 闭环 + 固定工作量对照可以把它系统性挖出来。",
+            "工作量定义本身是优化的一部分：重采样锚点（1,024/序列）后旧配置的收益评估会变，说明必须固定工作量再比较。"
+          ],
+          "experiments": [
+            "Qwen3.5-9B 八 die：MFU 6.41% → 36.44%，固定工作量下吞吐 5.69×。",
+            "763B DeepSeek V4.1 Flash 的 256-die 归档实验中，匹配窗口 MFU 22.62% → 26.36%（越过 25% 目标），每 die 监督吞吐 +16.55%。",
+            "Qwen2.5-VL-3B 上发现输入流水线停滞，修复预取路径后监督吞吐 +8.04%；bring-up 检查从 2/8 提升到 8/8 正确。"
+          ],
+          "significance": "证明 agent 改写训练系统本身可以在生产级模型上拿到数倍 MFU 收益，并给出可信度量的工程范式。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05885",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05885.pdf",
+          "takeaway": "agent 闭环 + 固定工作量对照，能把训练 MFU 从 6.4% 挖到 36.4%。",
+          "keyExperiment": "Qwen3.5-9B：MFU 6.41%→36.44%，吞吐 5.69×；763B 模型 256 die 越过多 25% MFU 目标。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
