@@ -1,0 +1,345 @@
+{
+  "date": "2026-12-06",
+  "title": "2026-12-06 论文精选",
+  "lede": "今日主线是世界模型的实时服务与 GPU 借用调度，以及投机解码里起草长度与验证时机的重新设计；架构侧则把注意力核、层类型与量化缩放都变成可逐 token/逐层决策的变量。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 304
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Reflex: Serving Interactive World Models in Real Time",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-04",
+          "authors": "Xiaoxiao Jiang, Hanfeng Lu, Wei Wang",
+          "institutions": "Hong Kong University of Science and Technology",
+          "abstract": "交互式世界模型需要根据实时用户操作持续生成视频，既要求会话快速启动、播放不卡顿，又要求动作到显示的时延足够低。现有服务系统面临两个耦合难题：会话动态到达时必须在不为首帧播放增加延迟的前提下激活更多工作进程；而提前生成视频以建立播放缓冲并共享 GPU 时，未播放的帧在用户控制变化时极易失效。作者提出 Reflex 服务系统，把弹性运行时与实时会话/分块调度结合起来：运行时通过并行 peer-GPU RDMA 权重传输加本地 all-gather 预置新 worker，支持舞台边界暂停与原地 KV 回滚，并用三步序列并行过渡实现低开销 GPU 借用；调度层在活跃与启动中 worker 之间路由新会话以最小化首块完成时间，并在滚动前瞻窗口内安排 stage 级 GPU 借用。",
+          "contributions": [
+            "提出弹性运行时：用并行 peer-GPU RDMA 权重传输加本地 all-gather 拉起新 worker，避免新会话等待权重加载。",
+            "控制变化时在舞台边界暂停并就地回滚 KV，只重算失效部分，保住已生成帧。",
+            "三步序列并行过渡实现低开销 GPU 借用与缩容，缩容时只回写增量 KV。",
+            "调度层联合路由新会话与滚动前瞻窗口内的 stage 级借用，兼顾首块时延与持续播放。"
+          ],
+          "conclusions": [
+            "把世界模型服务拆成弹性运行时与实时分块调度两层，可同时压住启动、卡顿与动作响应三个指标。",
+            "GPU 借用不必整 worker 迁移，序列并行过渡加增量 KV 回写即可在集群内实现细粒度共享。"
+          ],
+          "experiments": [
+            "32 卡 H800 集群、LingBot-World 2.0（14B）上，首块时延最多降低 44.0%。",
+            "播放卡顿率最多降低 66.3%，动作到显示时延最多降低 65.3%。",
+            "播放连续性指数相对最优基线提升最多 30.5%。"
+          ],
+          "significance": "给交互式视频世界模型提供了第一套面向实时会话与 GPU 借用的服务系统设计。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05223",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05223.pdf",
+          "takeaway": "世界模型服务的瓶颈不在单帧生成速度，而在会话到达时的弹性与共享 GPU 时的帧失效控制。",
+          "keyExperiment": "32 卡 H800 上首块时延降 44.0%、卡顿率降 66.3%、动作时延降 65.3%。",
+          "index": 1
+        },
+        {
+          "title": "KACoBench: Kernel-Algorithm Co-Optimization for Neural Network Inference",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-04",
+          "authors": "Heshen Zhan, Ziwei Zhu, Jiahao Li, Size Zheng, Jialun Cao, Haorui Guo, Youhan Huang, Yufan Song, Hanshi Sun, Ruoyu Sun",
+          "institutions": "ByteDance Seed, The Chinese University of Hong Kong (Shenzhen), HKUST",
+          "abstract": "神经网络推理的加速可以来自 kernel 与算法的联合优化：算法决定算什么，kernel 实现决定算得多快。要评测 LLM agent 在这类任务上的能力，必须明确它能优化什么、能用什么信息、实现质量要达到什么标准。作者提出 KACoBench，一个在上述条件下评测 kernel-算法联合优化的基准，包含 203 个用例，分为模型、模块、局部算子三个层级。每个用例给出问题定义与保持数值和结构性质的输入，agent 可据此指导算法与 kernel 设计；模型级用例主要要求下游任务性能可比，模块与局部算子的用例则限制相对参考输出的数值误差。作者还用五个前沿 LLM 驱动的 agent 验证了基准的区分度。",
+          "contributions": [
+            "给出 203 个三层级（模型/模块/局部算子）用例，把可优化范围、可用信息与质量门槛都写进任务定义。",
+            "模型级用例以下游任务效果为准，模块与算子级用例以相对参考输出的数值误差为准，避免只用单一时延指标。",
+            "用五个前沿 LLM 的 agent 基线建立分数区间，并通过案例展示联合优化优于单独改算法或单独改 kernel。"
+          ],
+          "conclusions": [
+            "算法的搜索空间与 kernel 实现质量需要一起评，分开打分会让 agent 学到局部最优的捷径。",
+            "高质量输入的数值与结构性质是 agent 做等价变换的前提，基准本身要负责守住这条底线。"
+          ],
+          "experiments": [
+            "基准共 203 个用例，覆盖模型、模块与局部算子三个层级。",
+            "五个前沿 LLM 驱动的 agent 总体得分区间为 2.42 到 5.43，区分度明显。",
+            "Stable Diffusion 案例中，联合优化的加速比高于单独改算法或单独改 kernel 实现。"
+          ],
+          "significance": "为 kernel 与算法协同优化这一越来越关键的方向提供了可复现的 agent 评测标尺。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05286",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05286.pdf",
+          "takeaway": "训练/推理 agent 的能力评估正在从写对代码转向写出又快又对的实现，基准必须同时约束算法与 kernel。",
+          "keyExperiment": "203 用例三层级，五个前沿 LLM agent 总分 2.42–5.43，联合优化在扩散模型案例中胜过单项优化。",
+          "index": 2
+        },
+        {
+          "title": "CurveK: Throughput-Curve Estimation for Batched Speculative Decoding",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.CL",
+          "date": "2026-12-04",
+          "authors": "Guanghui Wang, Ting Ma, Zhiyong Yang, Zitai Wang, Meizhen Liu, Jinfeng Li, Longtao Huang, Hui Xue, Haiwen Hong, Qianqian Xu, Qingming Huang",
+          "institutions": "University of Chinese Academy of Sciences, Alibaba Group, ICT CAS, BAAI",
+          "abstract": "投机解码通过一次起草多个 token 并同时验证来加速大模型推理，但其效率高度依赖起草长度 k 的选择。在批量服务场景下，多个请求共享同一个 k 却各有不同的接受模式，选择尤为困难。现有方法用 arm 级奖励、起草侧统计或接受率估计动态调整 k，但作者从理论上说明这些信号都过于粗糙：它们没有直接刻画当前批次中接受率随起草位置的变化。作者把动态 k 选择重构为估计批次吞吐曲线并取峰值，提出 CurveK：直接从验证器已经返回的接受深度估计该曲线，无需额外训练、也不改动验证流程。",
+          "contributions": [
+            "理论分析指出既有动态 k 信号的缺陷：接受率估计不区分起草位置，无法代表整批的吞吐。",
+            "把动态起草长度选择转化为批次吞吐曲线估计问题，取曲线峰值作为当前批次的 k。",
+            "用验证器已返回的接受深度直接估计曲线，零训练、零验证流程改动，可即插即用于现有服务栈。"
+          ],
+          "conclusions": [
+            "在批量投机解码中，吞吐对 k 呈近似单峰，选错 k 的损失可达 38.8%，因此值得做轻量在线估计。",
+            "把逐请求的接受深度先在位置维度上聚合再求平均，是曲线估计稳定的关键。"
+          ],
+          "experiments": [
+            "vLLM 上 8B 目标模型，六个设置平均比 OTF 与 TurboSpec 高 8.5% 与 9.9% 吞吐。",
+            "分数据集看，GSM8K 提升 11.1%、HumanEval 提升 14.2%、SpecBench-Mix 提升 8.0%。",
+            "相对最优固定 k 平均提升 2.37%（21 个设置中 17 个领先），oracle 回放下保留 93.9%–96.7% 的最优分数。"
+          ],
+          "significance": "把投机解码的超参从经验调参变成可在线估计的曲线峰值问题，且不增加任何训练成本。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05252",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05252.pdf",
+          "takeaway": "批量服务里 k 是一个批次级全局量，必须按位置聚合接受深度才能估准，标量统计注定滞后。",
+          "keyExperiment": "vLLM 8B 上平均比 OTF/TurboSpec 高 8.5%/9.9%，HumanEval 场景提升 14.2%。",
+          "index": 3
+        },
+        {
+          "title": "PTMO: Enable Neural Network for Elastic Matryoshka Inference at Low-Cost",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-04",
+          "authors": "Tianyi Chen, Christina Huang, Jiachen Sun, Anil Ramakrishna, Daqi Sun, Kevin Huang, Zhou Fang, Baekjin Kim, Mingfu Liang, Feng Qi, Zaiwei Zhang, Yanhui Guo, Dian Yu, Yufei Li, Yavuz Yetim, Gaoxiang Liu, Jean-Pascal Billaud, Sandeep Pandey, Frank Shyu, Xi Liu, Luke Simon",
+          "institutions": "Meta AI",
+          "abstract": "弹性 Matryoshka 推理允许单个深度网络以嵌套方式激活不同宽度的子网，以适应变化的服务预算，但构造这类嵌套网络通常需要昂贵的专门训练。作者提出 PTMO（训练后 Matryoshka 优化）框架，在不做额外训练的前提下把预训练网络重参数化为 Matryoshka 友好表示，包含三个组件：识别并划分允许保函数置换或正交变换的变量组（MPIG）；对 MPIG 施加组合的重要性变换；通过预算编排为不同服务预算分配异构宽度并构造嵌套子网。若子网已满足质量目标可直接用于宽度嵌套推理；若需进一步适配，PTMO 也提供了更好的初始化以加速 Matryoshka 感知训练的收敛。",
+          "contributions": [
+            "提出 MPIG 分组：把网络变量划分成可做保函数置换或正交变换的组，使重要的神经元被搬到前缀位置。",
+            "给出组合式重要性变换与预算编排，按 FLOPs、显存或实测延迟分配异构宽度，构造硬件友好的嵌套子网。",
+            "既可直接用于嵌套宽度推理，也能作为 Matryoshka 感知训练的初始化，显著缩短质量恢复所需轮次。"
+          ],
+          "conclusions": [
+            "Matryoshka 推理的关键障碍是训练成本，而不是表达能力；训练后重参数化就能拿到大部分收益。",
+            "子网宽度分配应按硬件代价而非参数量来编排，才能把理论稀疏变成实际加速。"
+          ],
+          "experiments": [
+            "ResNet50/ImageNet 在 90% 预算下 Top-1 达 75.62%，高于原生 Matryoshka 的 71.68%。",
+            "VLM（PE-Core-G）90% 预算 Top-1 85.39 持平稠密模型，A100 延迟从 311ms 降到 287ms；75% 预算 268ms 仍保留 93.86% 精度。",
+            "Qwen3-4B/14B 在 90% 预算下保留 97.48%/99.04% 的常识平均分，14B 在 75% 预算仍保留 96.80%（66.81 对 67.46）。"
+          ],
+          "significance": "把弹性宽度服务从需要重训的工程负担，变成可在部署侧一次性完成的训练后变换。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05351",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05351.pdf",
+          "takeaway": "弹性推理的成本主要落在构造嵌套网上，去掉这一步，按预算切宽度才能成为常规服务手段。",
+          "keyExperiment": "免训练构造嵌套子网：ResNet50 90% 预算 75.62%，VLM 90% 预算持平且延迟 311→287ms。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Beyond the Drafting Boundary: Bi-Grained Self-Speculative Decoding via Verifier-Aligned Draft Subnets",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-04",
+          "authors": "Xinxin Zhang, Pu Zhao, Cheng Ji, Chao Wu",
+          "institutions": "Nanjing University of Science and Technology",
+          "abstract": "大模型在长序列生成中既要保证质量，又要平衡自回归解码效率。已有自投机解码方法让目标模型充当自己的起草器，但多数设计依赖粗粒度的深度或模块捷径，起草侧仍残留大量细粒度计算冗余。作者提出无需训练的粗细分双粒度自投机解码 Bi-SSD：在 block 级与 MLP 通道级分别评估其对验证器接受率与实际推理时延的影响，据此构造起草子网，联合搜索并物化候选子网、依据验证集表现决定是否启用补偿、并按实际接受率与推理速度挑选有效子网；同时引入探针感知动态路由 PADR，在候选子网间自适应切换，配合精确批量验证在保持目标模型输出分布的同时提升吞吐。",
+          "contributions": [
+            "从 block 级与 MLP 通道级两个粒度分析各部件对验证器接受率与时延的影响，找到被粗粒度捷径忽略的冗余。",
+            "联合搜索并物化候选起草子网，按验证集表现决定是否补偿，再按实测接受率与速度挑选可用子网。",
+            "提出探针感知动态路由 PADR，配合精确批量验证，在不牺牲输出分布的前提下提升吞吐。"
+          ],
+          "conclusions": [
+            "起草子网的优化目标应是验证器的接受率而不是输出质量，压缩类准则会优化错对象。",
+            "无需独立草稿模型、无需再训练，仅在目标模型内部裁剪即可获得稳定加速。"
+          ],
+          "experiments": [
+            "LLaMA-2-13B 上 GSM8K 加速 1.61×，优于 SWIFT 的 1.37×，接受率 93.45%。",
+            "同一模型另两个数据集分别达 1.50× 与 1.57×，相对自回归均保持稳定增益。",
+            "严格批量验证下输出分布与目标模型一致，无需引入草稿模型或额外训练。"
+          ],
+          "significance": "把自投机解码的冗余消除从层/模块级推到通道级，并给出可落地的路由机制。",
+          "arxivUrl": "https://arxiv.org/abs/2612.05672",
+          "pdfUrl": "https://arxiv.org/pdf/2612.05672.pdf",
+          "takeaway": "起草侧真正要优化的是被验证器接受的比例，通道级裁剪在这一目标下比层跳过更有空间。",
+          "keyExperiment": "LLaMA-2-13B 上 GSM8K 达 1.61×、接受率 93.45%，全程免训练且保持输出分布。",
+          "index": 5
+        },
+        {
+          "title": "HeadStart: Verifier-Guided Parallel Drafting for Speculative Decoding",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-04",
+          "authors": "Disha Maheshwari, Yong Liu, Yingyan Celine Lin",
+          "institutions": "Georgia Institute of Technology",
+          "abstract": "DFlash、DSpark 等并行起草器可以高效生成整块 token，但投机解码仍把起草与验证串行化：当前块未被验证前无法起草下一块。作者提出 HeadStart，一个由验证器引导的框架来重叠这两个阶段。一个轻量探针利用验证器的中间表示对可能的验证结果排序，同时预测首个拒绝位置及其纠正 token；随后被冻结的起草器用一次打包前向准备好若干与结果条件对应的续写，最终与验证器裁决匹配的那一段被复用。由于每个被复用的提案仍要经过标准目标验证，HeadStart 在实测的贪心解码设定下保持与顺序解码一致的输出。",
+          "contributions": [
+            "用轻量探针读取验证器中间表示，一次前向同时预测首个拒绝位置和该位置的纠正 token。",
+            "把起草器改为结果条件式续写：一次打包前向生成多条候选续写，验证后只保留与裁决一致的那条。",
+            "起草与验证得以重叠，同时每个被复用提案仍走标准验证，保证输出与顺序解码一致。"
+          ],
+          "conclusions": [
+            "并行起草器的收益上限受限于起草-验证串行化，重叠这两步比把起草器做得更大更有效。",
+            "验证器中间表示本身就携带拒绝位置的信息，可以低成本地当作提前信号使用。"
+          ],
+          "experiments": [
+            "单张 H200 同设备执行，七个基准套件上验证。",
+            "相对顺序起草的 AR-归一化加速最多提升 54 个百分点（DFlash）与 44 个百分点（DSpark）。",
+            "在评估的贪心解码设定下输出与顺序解码保持一致。"
+          ],
+          "significance": "证明投机解码的下一阶段收益来自调度重叠，而非更强的草稿模型。",
+          "arxivUrl": "https://arxiv.org/abs/2612.06227",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06227.pdf",
+          "takeaway": "验证器的中间表示是被浪费的免费信息，用它预判拒绝位置就能把起草提前到验证之前。",
+          "keyExperiment": "单卡 H200 上相对顺序起草提速 54/44 个百分点（DFlash/DSpark），输出保持一致。",
+          "index": 6
+        },
+        {
+          "title": "Agent Memory Scaling Laws for Verified Trainium Kernel Generation",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-04",
+          "authors": "Simran Kaur, Evan Becker, Benjamin Bowman, Aditya Golatkar, Alessandro Achille, Wei Xia, Stefano Soatto",
+          "institutions": "AWS Agentic AI",
+          "abstract": "编码 agent 能力虽强，却倾向产出体量庞大的代码工件，导致难以信任与复现。形式化验证通过要求代码满足预定契约（必须通过正确性证明检查才被接纳）来缓解这一问题；在极限情况下，支撑集完整的语言模型只要时间不受限都能产出通过验证的解，因此求解时间成为区分 agent 质量的首要指标。作者以迭代式 Trainium kernel 生成为试验台（对 Rust 表示做形式验证并设固定验收检查），研究这一搜索成本（以输出 token 计）如何随上下文课程规模扩展、又如何依赖课程构成，并借助随机动力系统理论用幂律指数估计课程与目标任务之间算法互信息的增长率。",
+          "contributions": [
+            "把验证场景下 agent 质量的度量从是否成功改为 time-to-solution，以输出 token 计搜索成本。",
+            "在形式化验证的 Trainium kernel 生成任务上发现：课程规模与对数加速之间近似幂律关系。",
+            "用幂律指数给出课程与目标任务之间算法互信息增长率的一个经验估计，并提出可在搜索前筛选样例的评分。"
+          ],
+          "conclusions": [
+            "在验证设定下，上下文课程相当于给搜索提供互信息，其规模收益呈可测的幂律而非线性。",
+            "按未完成目标程序似然变化给样例打分，可在运行搜索前预测下游加速，避免盲目扩充课程。"
+          ],
+          "experiments": [
+            "任务相关课程相对无课程约 2.9× 输出 token 加速。",
+            "最低求解成本降低 52%（已计入课程 prefill 开销）。",
+            "在固定搜索预算下课程还能提升弱 agent 的求解率，并产出更快的可执行 kernel。"
+          ],
+          "significance": "为 agent 的自改进给出可量化的课程扩展律，把记忆/课程从工程技巧变成可预测的投入。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04978",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04978.pdf",
+          "takeaway": "验证过的 kernel 生成把 agent 竞争拉回时间维度，课程规模是可建模、可预测的杠杆。",
+          "keyExperiment": "课程规模与对数加速近似幂律，实测 2.9× token 加速、最低求解成本降 52%。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Not Every Token Deserves Softmax",
+          "score": 4.6,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-04",
+          "authors": "Aviv Bick, Arshia Afzal, Roger Waleffe, Aakash Lahoti, Mostofa Patwary, Mohammad Shoeybi, Bryan Catanzaro, Eric P. Xing, Albert Gu",
+          "institutions": "Carnegie Mellon University, NVIDIA",
+          "abstract": "Softmax 注意力与线性注意力位于内存权衡的两端，因为二者用不同核函数比较 token：前者用指数核、缓存每个 token，内存随长度线性增长；后者用线性核，可因式分解使历史压缩进固定大小的循环状态，代价是回忆能力有限。两者核函数固定，无法按输入调整计算与内存。作者提出注意力路由核（Ark）：在每一层、每个 KV 组中为每个 token 单独选择核函数。一个学习到的路由器把每个 token 精确送到两种记忆之一——需要指数核的 token 留在 KV cache，其余折叠进固定大小的循环状态；每个 query 同时读取两种记忆。路由比例直接决定训练与推理成本。",
+          "contributions": [
+            "提出逐 token、逐层、逐 KV 组选择核函数的注意力架构，把核函数选择变成可学习路由。",
+            "两种记忆并存：被选中的 token 进 KV cache，其余折叠进固定大小循环状态，query 同时读取两者。",
+            "给出与路由比例对应的训练/推理成本结构：训练为线性时间循环 pass 加保留键的两两注意力，推理为固定状态加保留条目。"
+          ],
+          "conclusions": [
+            "核函数固定是注意力内存-召回权衡量化的根源，按 token 的核函数分配可以同时拿到两端的部分好处。",
+            "路由比例是可直接调度的成本旋钮，使长上下文的内存占用与解码速度可预测。"
+          ],
+          "experiments": [
+            "400M 到 2B 参数规模上，与 Transformer 及交错式 softmax/线性混合模型性能相当。",
+            "显存分别比 Transformer 少约 90%，比交错混合模型少 25%–53%。",
+            "64K 上下文下 2B 模型比 GLA 混合快 1.8×，比 FlashAttention-4 快 3.8×。"
+          ],
+          "significance": "把注意力核从架构级超参变成 token 级决策，为长上下文给出新的内存-速度工作点。",
+          "arxivUrl": "https://arxiv.org/abs/2612.06276",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06276.pdf",
+          "takeaway": "长上下文的关键不是换一种注意力，而是让每条 token 自己决定该进哪种记忆。",
+          "keyExperiment": "逐 token 路由两种记忆：显存比 Transformer 少约 90%，64K 下比 FlashAttention-4 快 3.8×。",
+          "index": 8
+        },
+        {
+          "title": "Hybrid-Recast: Converting Qwen3 to a GQA-Mamba2 Hybrid",
+          "score": 3.9,
+          "channel": "Architecture",
+          "category": "cs.CL",
+          "date": "2026-12-04",
+          "authors": "Chaoquan Lin, Peixiang Tan, Yihua Yu, Meiqing Zhang",
+          "institutions": "China Merchants Bank Architecture Management Team",
+          "abstract": "Hybrid-Recast 把一个预训练 Transformer 转换为注意力与状态空间混合模型：以 Qwen3-8B 为起点，在 36 个解码层中的 17 层用 Mamba2 替换分组查询注意力（GQA），其余 19 层保留 GQA，并迁移预训练权重。转换后作者用四个阶段训练得到的 Qwen3-Hybrid-Mamba2-8B 以恢复性能，四阶段共约 150 亿 token，相当于 Qwen3 报告的 36 万亿预训练 token 的 0.042%。作者还通过迁移教师隐状态、在学生侧执行教师输出投影来减少蒸馏过程中的通信，在同一全局批大小与序列长度下把单步蒸馏时间从 394.8 秒降到 9.3 秒。",
+          "contributions": [
+            "给出把已有 Transformer 逐层替换为 Mamba2 的具体选择：36 层中 17 层换 GQA，其余保留，并迁移权重。",
+            "四阶段训练仅用约 150 亿 token（预训练的 0.042%）即可恢复绝大部分能力。",
+            "把蒸馏通信改到学生侧：只传教师隐状态、在学生侧做输出投影，单步蒸馏时间从 394.8 秒降到 9.3 秒。"
+          ],
+          "conclusions": [
+            "混合化不必从头预训练，选对替换比例后极小规模的续训就能恢复质量。",
+            "蒸馏的瓶颈常在传输 logits 的通信量，迁移隐状态并在学生侧投影可把单步时间压到原来的 1/42。"
+          ],
+          "experiments": [
+            "GSM8K 93.48、MMLU-Redux 90.70，分别保留 Qwen3-8B 的 97.5% 与 97.7%。",
+            "计入固定 Mamba2 状态后，单请求 KV 缓存在 1,024 token 时省 35.0%，8,192 token 时省 45.7%。",
+            "蒸馏单步时间从 394.8 秒降至 9.3 秒（同全局批大小与序列长度）。"
+          ],
+          "significance": "证明存量开源模型可以低成本改造为混合架构，并把 KV 缓存压缩换成工程可执行的路子。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04818",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04818.pdf",
+          "takeaway": "混合架构的门槛是恢复训练成本，选层替换加学生侧投影把这两项成本一起压低。",
+          "keyExperiment": "36 层换 17 层为 Mamba2，仅用 0.042% 预训练 token 恢复 97.5% GSM8K，缓存省 35–45.7%。",
+          "index": 9
+        },
+        {
+          "title": "CHALICE: Hardware-Legal Code and Scale Optimization for FP4 Quantization",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-04",
+          "authors": "Hongyaoxing Gu, Keke Li, Zhuoyuan Wu, Hengrui Ma, Ruilin Hu, Jun Zhang, Xinle Du, Jie Zhang, Wei Zhang, Yue Li, Mingcheng Wan",
+          "institutions": "Qwen Business Unit of Alibaba",
+          "abstract": "训练后量化把大模型权重压到 4 比特，MXFP4 与 NVFP4 在一个小块内共享一个低精度缩放因子：MXFP4 用 E8M0，NVFP4 用 E4M3 加一个 FP32 乘子。该缩放因子不能被连续优化后再四舍五入，因为新缩放会移动决定码字的边界，而新码字又会移动最优缩放，二者互相耦合。作者提出 CHALICE，在层输出上一个冻结的二次目标下优化可部署配置——码字、存储的缩放与全局乘子，同时支持对称与非对称校准：既有 PTQ 算法产生候选，一个统一准则做筛选；全局乘子按候选闭式求解，增量验证器以与移动支撑而非层规模成二次的成本精确打分，码字与缩放的耦合扫描返回声明邻域内的局部最优配置。",
+          "contributions": [
+            "把 FP4 量化直接建模在可部署配置（码字、存储缩放、全局乘子）上，避免优化后舍入的错位。",
+            "全局乘子按候选闭式求解，增量验证器把打分成本从层规模降到移动支撑规模。",
+            "码字与缩放的耦合扫描在声明邻域内返回 ε-局部最优，且统一支持对称与非对称校准。"
+          ],
+          "conclusions": [
+            "量化误差来自缩放与码字的耦合，先连续优化再取整会系统性偏离最优，必须联合离散搜索。",
+            "以候选生成加单一准则筛选的方式复用现有 PTQ 算法，比另起炉灶更容易落地到硬件格式。"
+          ],
+          "experiments": [
+            "十个模型-格式组合中，八个组合的困惑度与最强基线差距不超过 0.09。",
+            "四个组合取得平均最优，AIME25 在三个组合领先，Qwen3.5-9B 的 NVFP4 上最多高 2.6 分。",
+            "消融显示校准层损失从 3.82 降到 3.13，WikiText-2 困惑度从 9.28 降到 8.81。"
+          ],
+          "significance": "把 4 比特量化的优化对象对齐到真实硬件格式，避免算法收益在部署时被舍入吃掉。",
+          "arxivUrl": "https://arxiv.org/abs/2612.04850",
+          "pdfUrl": "https://arxiv.org/pdf/2612.04850.pdf",
+          "takeaway": "FP4 的缩放不是超参而是离散变量，只有联合搜索码字与缩放才能兑现极低比特的精度。",
+          "keyExperiment": "十个模型-格式组合中八个困惑度差距 ≤0.09，AIME25 最多 +2.6 分，校准层损失 3.82→3.13。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
