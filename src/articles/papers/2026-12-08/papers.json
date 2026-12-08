@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-08",
+  "title": "2026-12-08 论文精选",
+  "lede": "今天的主题是「把瓶颈挪个位置」：KV 池从 HBM 挪到 CXL、PD 边界从最后一层挪到中间层、精度从运行态挪到静息态、rank 在启动栈里被悄悄挪走 — 六篇系统侧硬货加四篇注意力/RL 机制创新。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 434
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "score": 4.6,
+          "title": "CENT$: Cost-Efficient Token Serving at Scale",
+          "category": "cs.DC",
+          "date": "2026-12-07",
+          "authors": "Hakbeom Jang, Inho Song, Younghun Min, Junki Park, Hoshik Kim, Sam H. Noh, Jongryool Kim",
+          "institutions": "SK hynix, Virginia Tech",
+          "abstract": "智能体式 LLM 服务里 KV 复用减少了重复计算，却把成本转移到语境的保留与检索上：DRAM 缓存快但容量贵、功耗高，SSD 缓存容量便宜却要付出检索与主机侧 I/O 开销。本文提出 CENT$，一套远端 KV 缓存系统，把 CXL 混合内存硬件与服务软件协同设计。核心思路是把有限的设备 DRAM 当作显式暂存空间，其生命周期由前缀检索与 GPU 传输完成事件驱动；通过协同调度 KV 放置、设备侧暂存和 GPUDirect RDMA 传输，只用很小的 DRAM 占用就提供 TB 级共享 KV 池。",
+          "contributions": [
+            "提出 CENT$ 远端共享 KV 池架构，用 CXL 混合内存 + GPUDirect RDMA 让 KV 容量与服务工作节点解耦。",
+            "把设备 DRAM 重新定位为「按前缀检索与 GPU 传输完成事件驱动」的暂存区，而非长期缓存。",
+            "给出 Opus 4.5、Kimi-K2 编码智能体负载与 LMSYS-Chat-1M 上的端到端吞吐与成本评估。"
+          ],
+          "conclusions": [
+            "在保持小 DRAM 占用的前提下可服务 TB 级共享 KV 池，容量扩展不再绑定单机 HBM。",
+            "相对软件管理的 DRAM-SSD 分层与纯 SSD 方案，吞吐分别提升 1.70× 与 2.04×。"
+          ],
+          "experiments": [
+            "在 Opus 4.5、Kimi-K2 编码智能体负载与 LMSYS-Chat-1M 上分别保留 DRAM-only 方案吞吐的 82.7%、95.2%、75.5%。",
+            "聊天负载上吞吐达优化后软件管理 DRAM-SSD 方案的 1.70×、SSD 缓存方案的 2.04×。",
+            "成本模型以 H200（141GB HBM）与 vLLM 16-token block 为基线估算 GPU 与缓存介质配置代价。"
+          ],
+          "significance": "把 agentic 推理的 KV 复用从「堆 HBM」变成「共享远端分层」，是长上下文服务降本的一条现实路径。",
+          "takeaway": "DRAM 当暂存、容量放 CXL，用 RDMA 把 TB 级 KV 池接到小显存服务节点上。",
+          "keyExperiment": "三种真实负载下保留 DRAM-only 吞吐的 75.5%–95.2%，聊天负载吞吐为 SSD 方案的 2.04×。",
+          "index": 1,
+          "arxivUrl": "https://arxiv.org/abs/2612.07902",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07902.pdf",
+          "channel": "AI Infra"
+        },
+        {
+          "score": 4.5,
+          "title": "DepthPivot: Moving the Prefill-Decode Boundary in LLM Serving",
+          "category": "cs.DC",
+          "date": "2026-12-07",
+          "authors": "Hao Zhou, Long Zhou, Mëmëdhe Ibrahimi, Sebastiano Miano, Xin Zhang, Zheng Zhang, Francesco Musumeci, Massimo Tornatore",
+          "institutions": "Politecnico di Milano, University of Trento, Nvidia",
+          "abstract": "Prefill-Decode（PD）分离把两个阶段放到不同 GPU 池，但请求要等最后一层算完才交给解码池，突发负载下预填充 GPU 成为排队瓶颈，解码 GPU 反而有闲置容量。已有系统靠重排、改投或按 token 切分提示，都没有考虑「按层」把单个请求拆到两个池。DepthPivot 把交接边界前移到中间某一层：在线控制器按两个池的实时负载决定切分深度，解码侧调度器再按活跃请求的 TPOT 余量决定剩余提示的计算分块，使解码 GPU 在继续解码的同时顺带算掉剩余层。",
+          "contributions": [
+            "提出按层拆分单个请求的 PD 协作方式，把交接点从最后一层移到由负载决定的中间层。",
+            "设计在线控制器与解码侧分块调度器，用 TPOT 余量约束剩余提示计算对解码延迟的干扰。",
+            "在 vLLM 上实现并在两个 4-GPU 测试床、4B–24B 模型的生产派生与合成 trace 上评估。"
+          ],
+          "conclusions": [
+            "在预填充成为瓶颈的突发负载下，按层下移边界能同时用满两个池，而不牺牲解码侧 SLO。",
+            "相对最强基线，全局 SLO 达成率提升稳定且幅度可观，且无需改动模型或调度框架。"
+          ],
+          "experiments": [
+            "19 组设置下全局 SLO 达成率相对最强基线中位数提升 23 个百分点，最高 44 个百分点。",
+            "测试覆盖两个 4-GPU 测试床与 4B 到 24B 的模型规模。",
+            "基于 vLLM 实现，代码将开源以支持复现。"
+          ],
+          "significance": "把 PD 分离的粒度从请求级推进到层级，等于在不加机器的情况下多出一块可调度的算力。",
+          "takeaway": "交接点不必是最后一层：按两池负载把边界滑到中间层，SLO 达成率中位 +23pp。",
+          "keyExperiment": "19 组设置下 SLO 达成率中位数 +23pp、最高 +44pp。",
+          "index": 2,
+          "arxivUrl": "https://arxiv.org/abs/2612.07221",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07221.pdf",
+          "channel": "AI Infra"
+        },
+        {
+          "score": 4.4,
+          "title": "Run Exact, Rest Compressed: Slot-Efficient Recurrent State Caching for Hybrid LLM Serving",
+          "category": "cs.DC",
+          "date": "2026-12-07",
+          "authors": "Runguo Li, Dezhen Lu, Lingxiang Gao",
+          "institutions": "University of Illinois Urbana-Champaign, University of Tübingen, Central South University of Forestry and Technology",
+          "abstract": "混合语言模型用线性注意力或状态空间层替代大部分注意力层，每请求维持固定大小的递归状态；推理时这个状态才是稀缺资源——预留多个全精度副本会限制并发、显存却闲置，压缩运行态又要掉最多 11 个点的推理精度。作者指出症结在于对「运行态」和「静息态」用了同一精度：运行态每 token 被重写、舍入误差按头的记忆长度累积；静息态只舍入一次，并证明沿值轴量化时递归会收缩该误差。StateTier 因此运行精确、静息压缩：每请求一个 fp32 运行态，静息副本按需分配 int8 检查点，运行态、检查点与 KV 缓存共享弹性内存池。",
+          "contributions": [
+            "区分运行态与静息态两种用途，证明静息态沿值轴量化的误差被递归约束、可按输出通道给出界。",
+            "实现 StateTier：单份 fp32 运行态 + 按需 int8 检查点 + 运行态/检查点/KV 共享的弹性内存池。",
+            "在两个架构家族的生产级混合模型上验证精度与吞吐，无需校准数据、无需调内存切分。"
+          ],
+          "conclusions": [
+            "混合模型服务中，保留精度与提高并发不必然冲突，关键是把压缩只施加在静息副本上。",
+            "在保持 fp32 精度的同时，吞吐超过 SGLang 最优精确配置。"
+          ],
+          "experiments": [
+            "在两个架构家族的生产级混合模型上保持 fp32 精度。",
+            "相对 SGLang 最优精确配置，服务吞吐最高提升 2.2×。",
+            "对比基线中直接压缩运行态的方案精度损失最高达 11 个点。"
+          ],
+          "significance": "给混合架构（线性注意力/SSM）的 serving 提供了「精度留在运行态、容量省在快照上」的清晰切分原则。",
+          "takeaway": "运行态 fp32、静息态 int8，KV/状态共用一个弹性池，吞吐 2.2× 不掉点。",
+          "keyExperiment": "保持 fp32 精度前提下吞吐达 SGLang 最优精确配置的 2.2×。",
+          "index": 3,
+          "arxivUrl": "https://arxiv.org/abs/2612.07603",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07603.pdf",
+          "channel": "AI Infra"
+        },
+        {
+          "score": 4.3,
+          "title": "The Rank-Provenance Gap: Silent Remapping and Its Cost in Distributed LLM Training",
+          "category": "cs.DC",
+          "date": "2026-12-07",
+          "authors": "Weicheng Xue",
+          "institutions": "机构未标注",
+          "abstract": "拓扑感知放置假设每个 worker 拿到算子期望的 rank，但最终 rank 由启动栈里最后赋值的那一层决定，而该层可能静默改写显式放置、启动依旧成功。这篇技术报告系统测量这一「rank 来历缺口」：审计 16 条产生 rank 的启动路径，在两个加速器平台上做受控启动与固定分配计时。四节点 A800 上，PyTorch 2.11 torchrun 的 c10d 后端把四个显式指定的节点 rank 全部替换为按名字排序后的位置且无任何诊断；Ascend 910C 的 verl Ray 控制器则把 worker 按主机 IP 字符串排序编号。作者还给出启动期自检：把交付的 worker 映射与声明的主机清单比对。",
+          "contributions": [
+            "提出「rank 来历缺口」概念：rank 的最终归属由启动栈最后赋值层决定，可与算子显式放置不一致。",
+            "审计 16 条 rank 产生路径，并实测 torchrun c10d 与 verl Ray 控制器两处静默重排。",
+            "给出启动期自检（交付 worker 映射 vs 声明主机清单），在归因网络问题前先发现错排。"
+          ],
+          "conclusions": [
+            "机箱连续编号相对历史默认可显著降低稳态步时，但「跨机箱次数」本身不足以解释代价。",
+            "同样的 rank 重排可把大消息 AllGather 带宽腰斩，说明拓扑错配的代价被长期低估。"
+          ],
+          "experiments": [
+            "128 die 双机箱、固定节点集与权重重载配置下，按机箱连续编号把稳态步时从 178.65s 降到 156.70s（12.3%）。",
+            "另三对机箱上完全交错 rank 使大消息 AllGather 带宽从 97.9–100.5 GB/s 降到 47.5–54.8 GB/s。",
+            "机箱内重排对 actor 更新时长影响小于 2%，A800/InfiniBand 不同顺序的差异与重复波动相当。"
+          ],
+          "significance": "分布式训练性能排查常先怀疑网络，本文指出 rank 可能早在启动栈里就被改掉了，且不留痕迹。",
+          "takeaway": "先在启动期打印交付的 worker 映射，再谈网络；机箱连续编号一行改动换 12.3% 步时。",
+          "keyExperiment": "机箱连续编号把稳态步时从 178.65s 降到 156.70s；交错 rank 让 AllGather 带宽从约 100 掉到 50 GB/s。",
+          "index": 4,
+          "arxivUrl": "https://arxiv.org/abs/2612.06664",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06664.pdf",
+          "channel": "AI Infra"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "score": 4.4,
+          "title": "Exploiting Learned Routing Patterns for Efficient Mixture-of-Experts Inference",
+          "category": "cs.AI",
+          "date": "2026-12-07",
+          "authors": "Deepak Kumar, Divakar Kumar Yadav, Tian Zhao",
+          "institutions": "Illinois Institute of Technology, University of Wisconsin-Milwaukee",
+          "abstract": "MoE 每 token 只激活少数专家，但学到的路由器把远超比例的词元送给少数热门专家：专家并行下承载热门专家的 GPU 变成 straggler，发往远端专家的词元还要跨互联。复制热门专家可同时缓解这两个问题，代价是显存，但「何时复制才划算」此前并不清楚。作者提出 ExpertScaler：用指数加权移动平均跟踪每层专家负载，在显存预算内复制持续热门的专家并把词元派发到本地副本，既不改模型也不改路由决策。研究分两个区间：把每层路由器作用在词元嵌入上获得路由，先看单节点偏斜程度，再看跨节点复制收益。",
+          "contributions": [
+            "提出轻量运行时策略 ExpertScaler：EWMA 跟踪每层专家负载，在预算内复制持续热门专家并本地派发。",
+            "不修改模型与路由决策，只改变放置与派发，因而可与现有专家并行栈叠加。",
+            "量化「复制何时划算」：给出副本显存代价与回本批次数，区分单节点与跨节点两种收益区间。"
+          ],
+          "conclusions": [
+            "单 NVSwitch 节点内偏斜往往很轻，复制收益有限；跨节点时跨互联传输才是主要矛盾。",
+            "副本成本可被显存预算精确控制，且以批次数计的回收周期足够短。"
+          ],
+          "experiments": [
+            "单 NVSwitch 节点上 Mixtral-8x7B 偏斜轻微，完整策略最多消除 4.9% 的跨 GPU 派发。",
+            "两个 8×H100 节点上，复制消除 DeepSeek-V3 跨节点传输的 48–72%，10 层路由专家栈比 GPUDirect-TCPXO 快最多 1.16×、比 TCP 快 1.89×。",
+            "副本约占每 GPU 10–11GB 显存，在 85–187 个 batch 内回本。"
+          ],
+          "significance": "把「复制热门专家」从经验技巧变成有预算与回本模型的运行时策略，直接作用在 MoE 的通信开销上。",
+          "takeaway": "EWMA 找持续热门专家并在本地复制，跨节点传输减 48–72%，每 GPU 只花 10–11GB。",
+          "keyExperiment": "双 8×H100 上 DeepSeek-V3 跨节点传输减少 48–72%，提速 1.16×（GPUDirect-TCPXO）与 1.89×（TCP）。",
+          "index": 5,
+          "arxivUrl": "https://arxiv.org/abs/2612.06435",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06435.pdf",
+          "channel": "Algorithms"
+        },
+        {
+          "score": 4.3,
+          "title": "SKS: Speculative Kernel Search with Budget-Aware Backup Valuation",
+          "category": "cs.PF",
+          "date": "2026-12-07",
+          "authors": "Yifan Wu, Yufeng Zhang, Kenli Li",
+          "institutions": "Hunan University",
+          "abstract": "LLM 驱动的 GPU kernel 优化要在有限预算内探索相互作用的变换：单点编辑能给出中间反馈，但严格只接受改进的搜索会错过联合收益；复合编辑能直接探索相互作用，但失败提案可能丢掉有用的部分实现。本文提出 SKS：从一次生成响应里构造一个主实现（Main）与至多一个由生成器指定核心编辑构成的、可独立测试的备份（Backup），预算感知打分把即时收益与备份的增量延续价值结合，同时考虑 Main 未达标与剩余预算的概率；作者推导了最后一槽下备份的增量价值，并给出提案分能捕获该价值的条件。",
+          "contributions": [
+            "在单次生成内同时产出主实现与可独立测试的备份实现，避免失败提案丢掉有用部分改动。",
+            "给出预算感知打分：即时收益 + 备份的条件延续价值，并理论推导最后一槽的增量价值。",
+            "在 KernelBench 上系统对比六个基线，并做决策回放检验打分是否真的改变提案排序。"
+          ],
+          "conclusions": [
+            "失败提案里的部分实现含有真实价值，保留可执行备份能在预算末端换到达标。",
+            "把「剩余预算」显式写进打分，会改变提案排序，而不只是改变剪枝。"
+          ],
+          "experiments": [
+            "59 个 KernelBench 任务（每个最多 20 槽）上，相对 PyTorch eager 几何平均加速 2.196×。",
+            "37 个任务达到至少 1.05×，两项指标均优于六个基线。",
+            "133 个被测试备份中 11 个改进了当前最优，4 个任务首次通过备份达标。"
+          ],
+          "significance": "kernel 自动优化从「只爬山」转向「带期权估值的搜索」，把被丢弃的中间产物当资产定价。",
+          "takeaway": "一次生成同时出主实现与备份，按剩余预算给备份估值，KernelBench 几何平均 2.196×。",
+          "keyExperiment": "59 个 KernelBench 任务几何平均 2.196×，133 个备份里 11 个改进最优、4 个任务靠备份达标。",
+          "index": 6,
+          "arxivUrl": "https://arxiv.org/abs/2612.07459",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07459.pdf",
+          "channel": "Algorithms"
+        },
+        {
+          "score": 4.2,
+          "title": "Correct but Unsafe: Memory- and Thread-Safety Violations in LLM-Generated CUDA Kernels",
+          "category": "cs.CR",
+          "date": "2026-12-07",
+          "authors": "Mohamed Tarek Ibn Ziad, Bodhisatwa Chatterjee, Siva Kumar Sastry Hari, Rajan Yadav, Humphrey Shi, Christos Kozyrakis",
+          "institutions": "NVIDIA",
+          "abstract": "LLM 编码 agent 几分钟就能写出 GPU kernel，agentic 优化循环与 kernel 榜单只要通过少量测试就接收。但测试通过并不意味着内存或线程安全。这是首个大规模实证研究：覆盖八个前沿与开源权重模型、两个公开基准、一个生产 agent 框架以及 agentic 优化循环。结果显示：约每 17 个通过测试的 kernel 就有 1 个越界读、读未初始化内存或有数据竞争，其中近半数在这些违规下仍返回正确结果；更麻烦的是一半违规发生在未被测试的输入上，因此只在被测输入上跑 sanitizer 也会漏掉。反过来，在优化循环每轮都检查安全可显著降低最终产物的不安全率。",
+          "contributions": [
+            "首次大规模量化「测试通过但内存/线程不安全」的缺口，横跨八个模型、两个基准与生产 agent 框架。",
+            "指出近半数违规仍返回正确输出，且一半发生在未被测试的输入上，说明测试通过不是安全证据。",
+            "评估在优化循环每轮加安全检查的收益与代价，给出可落地的门禁位置。"
+          ],
+          "conclusions": [
+            "当前 kernel 榜单与 agentic 循环的验收标准对安全性几乎无约束，风险被系统性低估。",
+            "每轮做最轻量的安全检查就能把不安全最终 kernel 数量压掉一个数量级，速度代价可接受。"
+          ],
+          "experiments": [
+            "约 1/17 的通过测试 kernel 存在越界读、读未初始化内存或数据竞争，其中近半数仍输出正确。",
+            "一半违规出现在未被测试的输入上，仅在测试输入上跑 sanitizer 无法发现。",
+            "每轮检查安全把 GPT-6 Sol 的不安全最终 kernel 从 157 个里的 17 个降到 2 个，最简单检查代价 14% 速度。"
+          ],
+          "significance": "给「AI 写 GPU kernel」的自动化流水线敲了警钟：正确性测试必须补上内存与线程安全门禁。",
+          "takeaway": "1/17 通过测试的 kernel 内存/线程不安全，且半数在错输入上；每轮加检查可从 17/157 降到 2/157。",
+          "keyExperiment": "每轮安全检查把 GPT-6 Sol 不安全最终 kernel 从 17/157 降到 2/157，速度代价 14%。",
+          "index": 7,
+          "arxivUrl": "https://arxiv.org/abs/2612.06798",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06798.pdf",
+          "channel": "Algorithms"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "score": 4.6,
+          "title": "MiniMax Sparse Attention 2: Hardware-Efficient Long-Context Modeling at Frontier Scale",
+          "category": "cs.LG",
+          "date": "2026-12-07",
+          "authors": "Xunhao Lai, Vito Zhang, Yufeng Yang, Weiqi Xu, Xiaoyu He, Xiaolong Li, Yanxi Wu, Haichao Zhu, Qingliang Zhang, Da Chen",
+          "institutions": "MiniMax, Peking University, Hangzhou Dianzi University",
+          "abstract": "稀疏注意力只压低理论 FLOPs，并不自动带来端到端加速；现代 GPU 上实际效率由矩阵单元的算术强度、特殊函数硬件吞吐，以及计算/通信/访存三者的编排共同决定。MSA2 与这些硬件约束协同设计：主分支用共享 KV 的 MQA 配合更多查询头与更大头维度，抬高算术强度、摊薄 softmax 指数开销并支持细粒度块选择；索引分支只用低精度矩阵乘与 max 归约按块打分，并用学到的 softmax pooling 压缩键；两层前瞻把索引打分与 KV 加载移出关键路径，使解码期可整体卸载 KV 缓存。系统侧为稀疏注意力、Top-k 与 KL 损失写了高利用率 kernel，训练侧 MagiSparse 上下文并行重叠分层 KV 通信。",
+          "contributions": [
+            "主分支采用共享 KV 的 MQA + 扩张查询头 + 大头维度，把注意力算术强度提到硬件甜点区。",
+            "索引分支只做低精度矩阵乘与最大归约打分，加两层前瞻实现索引与 KV 装载的非关键路径化。",
+            "配套高效 kernel（稀疏注意力/Top-k/KL）与 MagiSparse 上下文并行系统，重叠掩码感知的分层 KV 通信。"
+          ],
+          "conclusions": [
+            "稀疏注意力的收益必须按硬件指标（算术强度、SFU 吞吐、访存编排）反推设计，FLOPs 只是起点。",
+            "该设计已进入百万级规模线上模型的每一层注意力，属于可部署而非纸面方案。"
+          ],
+          "experiments": [
+            "部署于 MiniMax-M4 每一层注意力，逐 token 逐层 KV 缓存较 MiniMax-M3 降低 4 倍。",
+            "FP8 预填充与解码下稀疏注意力吞吐分别达 MSA 的 4.48× 与 8.00×（TFLOP/s）。",
+            "训练侧 MagiSparse 在不增加计算单元开销的前提下重叠分层 KV 通信。"
+          ],
+          "significance": "给出「算法像硬件一样思考」的完整样本：从 KV 布局、索引精度到 kernel 与通信排布一起设计。",
+          "takeaway": "把稀疏注意力做成硬件友好形态：KV 降 4×，FP8 预填充/解码吞吐 4.48×/8.00×。",
+          "keyExperiment": "FP8 预填充 4.48×、解码 8.00× MSA 吞吐，KV 缓存降 4 倍且已在 MiniMax-M4 全层部署。",
+          "index": 8,
+          "arxivUrl": "https://arxiv.org/abs/2612.07395",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07395.pdf",
+          "channel": "Architecture"
+        },
+        {
+          "score": 4.3,
+          "title": "CED-Loop: Depth Looping for Memory-Bound Decoder Inference",
+          "category": "cs.AI",
+          "date": "2026-12-07",
+          "authors": "Xinyu Nan, Zinan Wang, He Huang, Zhiyuan Lin, Zhenzhe Sun, Peng Geng",
+          "institutions": "ZTE Corporation",
+          "abstract": "长上下文智能体推理越来越依赖 PD 分离，把计算密集的预填充与访存密集的解码拆开。CED 架构通过编码器 + 复用全局 KV 的解码器把预填充算力减半，却留下一个带宽受限的预填充尾巴：为很少的 token 也要把全部权重读一遍。Looped Transformer 则靠原地复用权重把参数存储压缩 r 倍而不改逻辑 FLOPs，缩小常驻权重占用、缓解搬运瓶颈。CED-Loop 把两者结合：把独立解码层合并成更少的物理块并原地执行 r 次，逻辑深度与逐 token FLOPs 不变；每步加入专门归一化、残差缩放与共享循环嵌入以防迭代塌缩，编解码边界只算一次全局 KV 投影并复用，把 KV 缓存从与层数成正比压成单份全局缓存加有界局部窗口。",
+          "contributions": [
+            "把 depth looping 与 CED 结构配对，用「解码器参数换循环迭代」直接削减常驻权重与搬运量。",
+            "针对迭代塌缩引入逐步骤归一化、残差缩放与共享循环嵌入，保持训练稳定性。",
+            "单一全局 KV 投影在编解码边界计算并跨块跨迭代复用，使 KV 内存对循环次数 r 不再敏感。"
+          ],
+          "conclusions": [
+            "在 KV 缓存与显存占用明显低于非循环/稠密模型的同时，训练行为与评测结果持平。",
+            "把「深度」从参数数量里解耦，是访存受限解码阶段一条与量化正交的压缩轴。"
+          ],
+          "experiments": [
+            "解码器不同参数削减约 r 倍，逻辑深度与逐 token FLOPs 保持不变。",
+            "KV 缓存由稠密、与层数成正比的状态压成单份全局缓存 + 有界局部窗口，内存不随 r 增长。",
+            "与非循环及稠密基线相比，模型质量与收敛无可察觉退化。"
+          ],
+          "significance": "提示 decoder 的显存瓶颈可以用「同一组权重反复跑」来换，而不必只靠量化或更小模型。",
+          "takeaway": "解码层合并成少数物理块原地跑 r 次，KV 内存与 r 解耦，质量不降。",
+          "keyExperiment": "解码器参数降约 r 倍、KV 缓存不再随 r 增长，而模型质量与收敛保持持平。",
+          "index": 9,
+          "arxivUrl": "https://arxiv.org/abs/2612.07005",
+          "pdfUrl": "https://arxiv.org/pdf/2612.07005.pdf",
+          "channel": "Architecture"
+        },
+        {
+          "score": 4.2,
+          "title": "WeaveProfiler: Automated Intra-Kernel GPU Profiling for Modern AI Workloads",
+          "category": "cs.DC",
+          "date": "2026-12-07",
+          "authors": "Ziyu Huang, Antian Liang, Tianwei Qiao, Sicheng He, Hongzhe Yan, Weihan Zeng, Xinhao Luo, Zihan Liu, Minyi Guo, Shixuan Sun",
+          "institutions": "Shanghai Jiao Tong University",
+          "abstract": "现代 AI 负载依赖 warp 特化、深流水线等复杂 kernel，而优化它们需要逐 warp 的时间线，厂商硬件 profiler 并不提供。现有核内软件 profiler 有三处短板：探针要手工放置（让 LLM 自由改代码自动放置易出错且不校验正确性）、把异步操作当同步处理从而掩盖在飞流水深度与等待停顿、寄存器与共享内存开销会造成 spill 或占用率下降。WeaveProfiler 把 LLM 的 stage 识别与确定性探针注入、闭环校验解耦；为每个异步操作配对完成它的 wait（跨 warp 也对齐），从而测出在飞深度与等待停顿；每 warp 写位置只占一个寄存器、不用共享内存缓冲。",
+          "contributions": [
+            "把 stage 识别（LLM）与探针注入（确定性）解耦，并加闭环校验，使 agent 生成的剖析可自动验证。",
+            "异步操作与其完成 wait 配对，跨 warp 追踪在飞流水深度与等待停顿，而不把异步当同步。",
+            "每 warp 仅一个寄存器记录写位置、不占共享内存，实测中位开销 2.9%，避免 spill 与占用率下降。"
+          ],
+          "conclusions": [
+            "agent 原生剖析可以在不牺牲正确性的前提下自动化，前提是把「哪一步」与「怎么插」分开。",
+            "逐 warp 时间线能直接指出空闲气泡与串行化通信，把优化从猜测变成定位。"
+          ],
+          "experiments": [
+            "在 NVIDIA 与 AMD 的 CUDA C++、HIP C++、Triton、CuTeDSL 四种栈上为 15 个 kernel（含生产 kernel）产出经校验的时间线。",
+            "剖析中位开销仅 2.9%。",
+            "据此暴露空闲气泡与串行化通信，指导 8×H20 上的 MoE kernel 提速 1.47×。"
+          ],
+          "significance": "给「AI 写 kernel」这条流水线补上了可自动化的测量环节——没有逐 warp 时间线，agent 优化只能靠试。",
+          "takeaway": "agent 自动插探针 + 异步配对 + 2.9% 开销，靠时间线把 MoE kernel 提速 1.47×。",
+          "keyExperiment": "15 个 kernel 上中位开销 2.9%，暴露气泡后 8×H20 MoE kernel 提速 1.47×。",
+          "index": 10,
+          "arxivUrl": "https://arxiv.org/abs/2612.06990",
+          "pdfUrl": "https://arxiv.org/pdf/2612.06990.pdf",
+          "channel": "Architecture"
+        }
+      ]
+    }
+  ]
+}
