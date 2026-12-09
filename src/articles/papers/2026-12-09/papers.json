@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-09",
+  "title": "2026-12-09 论文精选",
+  "lede": "今日主线是多模态万亿级模型与稀疏注意力的软硬协同：MiniMax-M4 把 KV 卸到 SSD，配套的 MFlashKV、Sieve 与 Sillage 分别啃下 SSD 读延迟、FP8 KV 延迟物化与扩散 MoE 的重复开销；调度侧 SALT 用会话级 fail-fast 准入挡住过载雪崩。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 701
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Sillage: Fast Serving of Block-Diffusion Mixture-of-Experts Language Models",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Sungyoon Kim, Ki-Hwan Kim, Youngjun Kim, Jin Yoo, Hyojung Lee, Kihyo Moon",
+          "institutions": "Samsung SDS",
+          "abstract": "扩散语言模型每次预测多个被掩码 token 并经多步去噪，LLaDA 2.0/2.1 将其与 MoE 主干结合。但把批从 32 提到 512，SGLang 上吞吐仅涨 1.7 倍。作者定位出每个去噪步都重复的四类开销：主机端重建批次、lm-head 全词表 logit 收集、对 KV 已定型的已提交 token 重复前向、以及每层注意力与 MoE 之后的张量并行 all-reduce。Sillage 用冻结感知的异步块解码引擎把整个去噪步（含提交判定）放进单张 CUDA graph 常驻设备，lm-head 只回传远少于全词表的信息，已提交 token 退出前向；专家并行 megakernel 把 dispatch、专家计算与 combine 融成一个常驻 kernel 从而消掉 MoE all-reduce，并用共享专家填充等待、允许轻载 GPU 向最忙 GPU 借专家以吸收负载不均。",
+          "contributions": [
+            "指出扩散 MoE 服务中四类逐步重复开销（主机重建批次、全词表 logit 收集、已定型 token 重算、每层 TP all-reduce），解释了增大 batch 吞吐只涨 1.7 倍的根因。",
+            "冻结感知异步块解码引擎把提交判定与去噪放进同一张 CUDA graph，精简 lm-head 输出，并让 KV 已定型 token 提前退出前向。",
+            "专家并行 megakernel 融合 dispatch/专家计算/combine 消除 MoE all-reduce，并以共享专家填等待、跨 GPU 借专家回收负载不均损失的时间。"
+          ],
+          "conclusions": [
+            "扩散式解码的服务瓶颈主要不在算力，而在每步重复的主机侧重建与通信开销；把它们收进单图常驻 kernel 可获得数倍吞吐。",
+            "专家并行的负载不均可在 kernel 内用填充与借专家回收，无需改动模型结构。"
+          ],
+          "experiments": [
+            "8×H100 离线推理：16B LLaDA 模型上比 SGLang 快 2.8–4.2×，100B 模型上快 1.9–2.5×。",
+            "泊松到达的在线服务场景中，可维持的饱和请求率达到 SGLang 的 2.2–7.8×。",
+            "对照实验显示 SGLang 在 batch 32→512 时仅获 1.7× 吞吐提升，Sillage 通过消除四类重复开销突破了该饱和点。"
+          ],
+          "significance": "把扩散式解码的服务栈当作一等公民重新设计，使块扩散 MoE 模型在真实负载下具备与自回归服务竞争的吞吐。",
+          "arxivUrl": "https://arxiv.org/abs/2612.10463",
+          "pdfUrl": "https://arxiv.org/pdf/2612.10463.pdf",
+          "takeaway": "扩散 LM 服务慢在每步重复的主机侧与 all-reduce 开销，而非算力本身。",
+          "keyExperiment": "8×H100 上 16B LLaDA 快 2.8–4.2×、100B 快 1.9–2.5×，在线饱和请求率提升 2.2–7.8×。",
+          "index": 1
+        },
+        {
+          "title": "Sieve: Adaptive Late Materialization of FP8 KV for Sparse-Attention Prefill",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Siran Liu, Changxu Shao, Jie Hu, Qian Cheng, Guancheng Du, Weikang Wu, Donghua Jiang, Theo Tang, Haimeng Ren, Chuan Zhang, Runzhi Fan, Shengying Wei, Haipeng Ming, Yang Xue, Wei Liu, Jianchen Zhu",
+          "institutions": "Tencent",
+          "abstract": "agentic 服务中多数 prefill 是在长且基本已缓存的上下文上追加。稀疏注意力限制了每 query 工作量，FP8 KV cache 可容纳近两倍于 BF16 的 token，但为保精度注意力仍以 BF16 计算，读到的每个条目都要先转换。现有系统要么在注意力前整段转换（适合全新 prefill），要么每个 query 逐条转换一次（适合解码），追加型负载两者都不适配：单 GPU 上一次最多 2K token 的追加只读到 64K–208K 上下文的 5–31%，且每个被读条目约被 11 个 query 选中。Sieve 借列存延迟物化思想，先由 indexer 选出，再只转换本请求真正读取的条目各一次；转换选择并集还是整段上下文由 GPU 按请求就地决定，转换被藏进常驻注意力 kernel 的专用 warp group，写入固定大小缓冲，块驻留数任意。其输出与整段转换逐位相同。",
+          "contributions": [
+            "量化了追加型 prefill 的访问稀疏性：一次 2K token 追加只触及 64K–208K 上下文的 5–31%，每个被读条目约被 11 个 query 复用，因此逐条物化优于整段转换。",
+            "提出按请求在 GPU 上自适应选择「选择并集物化」或「整段上下文物化」，并把 FP8→BF16 转换隐藏在常驻 kernel 的专用 warp group 内。",
+            "保证输出与整段转换逐位相同（无精度折衷），可在任意块驻留数下计算。"
+          ],
+          "conclusions": [
+            "追加型 prefill 应采用延迟物化：只转换真正被读到的 KV 条目，且每请求每条目只转一次。",
+            "转换成本可与注意力计算重叠，无需额外走廊时间。"
+          ],
+          "experiments": [
+            "在数据中心 GPU 上回放 agentic trace 的 prefill 步：仅含追加的步比「整段转换 + FlashMLA」快 1.43×。",
+            "全部 prefill 步平均快 1.32×。",
+            "输出与整段转换逐位一致，精度零妥协。"
+          ],
+          "significance": "把数据库的延迟物化搬进稀疏注意力算子，为「长上下文 + 边追加边推理」这一主流 agent 负载补上了缺失的 FP8 KV 路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11674",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11674.pdf",
+          "takeaway": "追加型 prefill 只读 5–31% 的 KV，应按需延迟物化而非整段转换。",
+          "keyExperiment": "纯追加步快 1.43×、平均 1.32×，且与整段转换逐位相同。",
+          "index": 2
+        },
+        {
+          "title": "MFlashKV: LLM Model and Storage Infrastructure Co-Design for High-Performance Sparse Attention Serving",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Weiqi Xu, Weiwei Chen, Xunhao Lai, Linxuan Li, Jize Guo, Simin Xiong, Yusen Zhang, Jiaqi Zhuang, Jie Zhang, Shengwen Liang, Junbin Ruan, Yanxi Wu, Xiaolong Li, Vito Zhang, Haichao Zhu, Xinjie Zhang, Xingyu Huang, Junjie Yan",
+          "institutions": "MiniMax, Peking University, University of Chinese Academy of Sciences",
+          "abstract": "多轮 agent 工作流在工具调用与推理轮之间累积巨量 KV 历史，相关块在各步间动态漂移，必须保留全量 KV，很快耗尽 GPU HBM 与昂贵的 host DRAM。把冷 KV 卸载到分离式 SSD 池可提供可扩展的低成本容量，但跨节点读延迟长；现有稀疏注意力卸载系统把模型当黑盒，无法把这段延迟藏到计算之后。MFlashKV 做模型与存储的协同设计：把「KV 选择时机」变成模型设计选项，用一个训练出来的 2 层 lookahead 直接产出注意力实际消费的选择，消除预测纠偏并留出选择与取回两个独立窗口；学习式索引压缩与共享页对齐 KV 表示把每个缺失块压缩成一次 4 KiB SSD 读，索引常驻 HBM；缓存规划器在每 GPU 上共享一个精确 LRU 的 HBM 池、跨层跨请求复用并用 prefill 选择预热；GPU 驱动的传输批量发起异步读，两端都无逐 I/O 的 CPU 工作。",
+          "contributions": [
+            "把 KV 选择的时机设计进模型：训练 2 层 lookahead 直接产出注意力将消费的选择，取代运行时预测并预留选择/取回两个窗口。",
+            "学习式索引压缩 + 页对齐共享 KV 表示，使单个缺失块只需一次 4 KiB SSD 读，索引常驻 HBM，省掉额外 host DRAM。",
+            "缓存规划器共享精确 LRU 的 HBM 池并用 prefill 预热，配合 GPU 驱动批量异步传输，隐藏跨节点 SSD 读延迟。"
+          ],
+          "conclusions": [
+            "稀疏注意力的 KV 卸载不该把模型当黑盒：让模型自己给出选择时机，才能把 SSD 延迟完全藏进计算。",
+            "在 3T 级生产模型上，KV 存 SSD 也能达到 HBM 级吞吐且精度不降。"
+          ],
+          "experiments": [
+            "应用于 3T 参数级生产模型 MiniMax-M4，精度无损且达到 HBM 级吞吐。",
+            "相比 SOTA 投机预取系统 Janus，输出吞吐提升 1.5–1.8×。",
+            "每输出 token 的延迟降低 48–52%。"
+          ],
+          "significance": "为大模型长上下文服务给出「HBM–SSD 层级 + 模型内生选择时机」的完整方案，并已在 MiniMax-M4 上落地。",
+          "arxivUrl": "https://arxiv.org/abs/2612.09588",
+          "pdfUrl": "https://arxiv.org/pdf/2612.09588.pdf",
+          "takeaway": "让模型自身产出 KV 选择可隐藏 SSD 延迟，3T 模型也能以 SSD 存 KV 跑出 HBM 级吞吐。",
+          "keyExperiment": "对比 Janus 吞吐 1.5–1.8×、每 token 延迟降 48–52%。",
+          "index": 3
+        },
+        {
+          "title": "SALT: Fail-Fast Session Admission for Prefix-Cached LLM Serving under Overload",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Jie Dai, Meng Hao, Weizhe Zhang, Jiaxi Li, Hongwei Yang, Hui He, Desheng Wang",
+          "institutions": "Harbin Institute of Technology (Shenzhen)",
+          "abstract": "超算中心与 GPU 集群正为数千用户运行 LLM 推理，agent 应用送来长多轮会话。前缀缓存让这些会话变便宜，却迫使节点显存同时容纳运行中请求与加速它们的缓存，这种耦合使服务节点呈亚稳态：一次短时过载就能击垮 vLLM，负载退去后缓存命中率与 goodput 长期为零。限制活跃会话数可防崩溃，但现有会话级控制器会把无法接纳的会话「停放」；作者用排队模型证明停放把瞬时过载转成持久积压，而在首个请求处直接拒绝多余会话，可把余波限制在已接纳会话之内。SALT 对每个会话只在首个请求时决策一次，绝不拒绝已接纳会话的后续轮次；会话窗口无需调参，按在线学习的生命表给出会话生命周期平均 KV 占用，再加高斯裕度定预算。",
+          "contributions": [
+            "用排队模型证明「停放」会把瞬时过载变成持久积压，而在会话首个请求即拒绝可把过载余波限制在已接纳会话内。",
+            "SALT 每会话只决策一次、从不拒绝已接纳会话的后续轮次，实现 fail-fast 会话级准入。",
+            "会话窗口免调参：以在线学习的生命表估计生命周期平均 KV 占用并加高斯裕度定预算。"
+          ],
+          "conclusions": [
+            "前缀缓存把显存与活跃会话耦合，导致服务节点亚稳态；会话级 fail-fast 准入比请求级拒绝更稳。",
+            "拒绝首请求而非停放会话，是过载后维持 goodput 的关键。"
+          ],
+          "experiments": [
+            "23 次过载实验中 SALT 一次未崩溃，而 vLLM 默认调度器崩溃 22 次。",
+            "过载后 goodput 比 vLLM 默认调度器高 6.7×，比 Mooncake 式请求拒绝高 33%。",
+            "相比 CONCUR 与 Basin 的停放策略，在首 token 延迟目标内多启动 2.5–3.4× 的会话。"
+          ],
+          "significance": "给大规模推理集群提供了一个免调参、可解释的会话级过载防线，直接对应 agent 长会话场景的雪崩风险。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11196",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11196.pdf",
+          "takeaway": "会话级「首次请求即拒绝」比停放或请求级拒绝更能保住过载后的 goodput。",
+          "keyExperiment": "23 次过载零崩溃，过载后 goodput 提升 6.7×。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "GALA: Global Amortized Latent Attention for KV Cache Compression",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-08",
+          "authors": "Guang Yang, Fengchen Liu",
+          "institutions": "University of California, Los Angeles, University of California, Berkeley",
+          "abstract": "KV cache 显存主导长上下文推理，循环（looped）模型因跨递归轮缓存独立状态进一步放大该成本；逐层独立压缩忽略跨轮冗余，预算紧张时精度骤降。GALA 在第一次全注意力访问时编码一个共享全局基，再配以紧凑的、受 FP8 量化条件约束的各轮 stage 残差。在 26.40B 循环 MoE 主干上（176 个量化专家张量全部冻结），仅增加 0.060% 瓶颈参数（占总训练参数 0.091%），即把全注意力 FP8 KV 载荷压缩 8.0× 至 2.25 KiB/token，且无需重新量化。390M token 匹配试验中，在 KV 少 25% 的情况下比 6.0× 的轮内局部变体高 0.81pp；经规模化蒸馏与 KL 锚定后训练后，保留六个基准 99.1% 的精度（-0.71pp）。",
+          "contributions": [
+            "利用循环模型跨轮访问的冗余，设计「一次全局基 + 各轮 FP8 条件残差」的两级 KV 压缩，而非逐层独立压缩。",
+            "仅新增 0.060% 瓶颈参数（总训练参数 0.091%），即可把 FP8 KV 载荷压到 2.25 KiB/token（8.0×），无需重新量化。",
+            "给出规模化蒸馏 + KL 锚定后训练的恢复流程，使压缩后精度基本无损。"
+          ],
+          "conclusions": [
+            "跨轮共享全局基 + 残差的两级结构比轮内局部压缩更省 KV 且更准。",
+            "压缩损失可通过蒸馏与 KL 锚定后训练基本恢复，工具调用能力也可回收。"
+          ],
+          "experiments": [
+            "26.40B 循环 MoE 上实现 8.0× KV 压缩至 2.25 KiB/token。",
+            "390M token 匹配试验：KV 少 25% 时仍比 6.0× 轮内变体高 0.81pp。",
+            "保留六基准 99.1% 精度（-0.71pp），恢复 84.38% 的 BFCL v3 工具调用，额外适配 0.027% BF16 gate 后达到未压缩水平（GSM8K 80.0%、SecQA-Gen 98.0%）。"
+          ],
+          "significance": "把 KV 压缩从「逐层剪枝」推进到「跨递归轮摊销」，为循环/递归类模型的超长上下文服务腾出显存。",
+          "arxivUrl": "https://arxiv.org/abs/2612.10105",
+          "pdfUrl": "https://arxiv.org/pdf/2612.10105.pdf",
+          "takeaway": "循环模型的 KV 冗余跨轮出现，共享全局基可一次摊销 8× 压缩。",
+          "keyExperiment": "8.0× 压缩至 2.25 KiB/token，仍保留 99.1% 六基准精度。",
+          "index": 5
+        },
+        {
+          "title": "LoopMax: Aggressive Speculative Decoding for Looped Transformers",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-08",
+          "authors": "Haiquan Lu, Zigeng Chen, Xinchao Wang",
+          "institutions": "National University of Singapore",
+          "abstract": "循环 Transformer 通过在不同递归深度反复施加同一组 Transformer 块，以紧凑参数取得强性能，但这种复发使解码延迟高于同等参数量的标准 Transformer。投机解码可用快速草稿模型并行起草、再由目标模型一次性验证，但草稿与全深度目标之间的不匹配会缩短接受前缀、限制加速比。LoopMax 专为循环 Transformer 设计投机解码：复用目标模型自身的预训练权重与最后一轮循环的前缀 KV cache，在浅深度并行起草多个 token；并提出跨递归深度的投机验证，让起草者为一次全深度验证提交多个块，显著提高平均接受长度。",
+          "contributions": [
+            "复用目标模型预训练权重与最后循环的前缀 KV cache 在浅深度起草，无需额外的独立草稿模型。",
+            "提出跨递归深度的投机验证，一次全深度前向可验证多个候选块，提高平均接受长度。",
+            "针对循环结构特有的深度冗余做加速，而非照搬自回归投机解码。"
+          ],
+          "conclusions": [
+            "循环 Transformer 的递归深度本身就是天然的草稿资源，可省去独立草稿模型。",
+            "跨深度提交多块验证是提升接受长度的关键，使加速比显著超过现有方法。"
+          ],
+          "experiments": [
+            "三个循环 Transformer、七个基准上平均加速自回归解码 9.9×。",
+            "加速比是 DFlash 的 1.9×、LoopSpec 的 2.8×。",
+            "平均接受长度超过 16 token，分别为 DFlash 与 LoopSpec 的 2.8× 与 3.5×。"
+          ],
+          "significance": "让循环 Transformer 的高延迟不再是部署障碍，把小参数模型的性价比真正释放出来。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11533",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11533.pdf",
+          "takeaway": "循环结构可自产草稿，跨深度多块验证把接受长度拉到 16 token 以上。",
+          "keyExperiment": "平均加速 9.9×，接受长度 >16 token（DFlash 的 2.8×）。",
+          "index": 6
+        },
+        {
+          "title": "CoSR: Memory-Efficient FP8 Training for Multitask Reinforcement Learning",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-08",
+          "authors": "Yuliang Cai, Qiyang Zhou, Yuanjian Wu, Peng Wang, Liang Ding, Li Shen",
+          "institutions": "Sun Yat-sen University, Alibaba Group, Shenzhen Loop Area Institute",
+          "abstract": "FP8 能降低大规模深度学习的算力与显存成本，但自举、非平稳目标以及策略与数据分布之间的闭环反馈，使深度强化学习对低精度扰动格外敏感；高容量多任务 critic 进一步抬高训练状态显存。作者发现，在 FP8 常驻的 online actor-critic 训练中，确定性回写会吞掉小于量化步长的更新，损害长期性能；独立随机舍入虽在期望上保留这些更新，却忽略前向/反向矩阵运算与 Adam 状态更新中的误差交互，使局部无偏噪声累积成可观的优化扰动。CoSR 提出算子感知的联合随机舍入框架，利用前向/反向通道相关性与 Adam 一、二阶矩对更新方向的耦合效应，协调舍入误差之间的相关性，同时保持逐元素舍入概率与无偏性。",
+          "contributions": [
+            "揭示 FP8 online actor-critic 训练中确定性回写吞掉小更新的机制，并指出独立随机舍入忽略算子间误差交互。",
+            "CoSR 以算子感知的联合随机舍入协调前/反向通道相关性与 Adam 一、二阶矩耦合，保持无偏且不需逐参数补偿缓冲。",
+            "主要权重矩阵与 Adam 状态常驻 FP8，使训练状态与峰值显存大幅下降。"
+          ],
+          "conclusions": [
+            "RL 的低精度训练需要跳出「逐元素独立舍入」，改为跨算子协调误差相关性。",
+            "省下的显存可换成更宽 critic，在同一硬件预算下提升多任务表现。"
+          ],
+          "experiments": [
+            "DeepMind Control Suite、Meta-World 等基准上性能与高精度基线相当。",
+            "训练状态显存降低 73.69%，峰值 GPU 显存降低 62.84%。",
+            "同等硬件预算下可训练更宽 critic，带来显著多任务性能增益。"
+          ],
+          "significance": "把 FP8 训练从监督学习推进到对数值扰动最敏感的 RL 场景，为多任务大 critic 训练打开显存空间。",
+          "arxivUrl": "https://arxiv.org/abs/2612.10972",
+          "pdfUrl": "https://arxiv.org/pdf/2612.10972.pdf",
+          "takeaway": "RL 的 FP8 训练需算子感知的联合随机舍入，而非独立 SR。",
+          "keyExperiment": "训练状态显存 -73.69%、峰值显存 -62.84%，精度持平高精度基线。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "MiniMax-M4: Scaling Model Intelligence Under Compute Constraints",
+          "score": 4.7,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-08",
+          "authors": "MiniMax, Alan Shen, An Chen, Aonian Li, Baichuan Zhou, Bangwei Gong, Ben Yu, Binyan Xu",
+          "institutions": "MiniMax",
+          "abstract": "MiniMax-M4 是开源权重、原生多模态的 MoE 模型：总参 2.74T、每 token 激活 66B、上下文窗口 1M token。为在算力约束下继续提升智能，作者通过深度的模型-系统协同设计最大化算力效率，并把可用算力扩展到更多种类的加速器；硬件感知的模型设计把训练与推理推到硬件功耗墙，取得高算力利用率。为缓解不同硬件上的 HBM 容量约束，提出 MiniMax Sparse Attention 2（MSA2）并配合 MFlashKV，使运行时 KV cache 可直接卸载到 SSD 而不牺牲时延。在此之上采用「先扩后收」策略扩展强化学习算力：跨多集群与领域专家并行训练专用模型，再用多教师同策略蒸馏（MOPD）把能力合并进单一模型。",
+          "contributions": [
+            "发布 2.74T 总参、66B 激活、1M 上下文的原生多模态开源 MoE 模型。",
+            "提出 MSA2 稀疏注意力并配合 MFlashKV，把运行时 KV 直接卸载到 SSD 而不损时延，以缓解多硬件 HBM 容量约束。",
+            "用「先跨集群扩、再 MOPD 多教师同策略蒸馏收」的策略扩展 RL 算力，兼顾专用能力与统一模型。"
+          ],
+          "conclusions": [
+            "在算力受限时，模型-系统协同设计（硬件感知结构 + KV 卸载）比单纯堆参数更能提升智能。",
+            "开源模型可在非主流加速器上取得优于更小模型在 GB300 上的推理效率。"
+          ],
+          "experiments": [
+            "在长程编码与 agent 任务上具竞争力，推进开源模型智能前沿。",
+            "在 Ascend 950DT 上吞吐高于、时延低于许多跑在 GB300 上的更小开源模型。",
+            "MSA2 + MFlashKV 组合使 KV 可落 SSD 而保持时延不降。"
+          ],
+          "significance": "给出「万亿级开源多模态 + 稀疏注意力 + SSD KV + 分布式 RL 蒸馏」的完整工程路线，且明确支持非 NVIDIA 加速器。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11484",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11484.pdf",
+          "takeaway": "M4 以 2.74T/66B 激活 + MSA2 + SSD KV 在算力约束下推进开源模型前沿。",
+          "keyExperiment": "Ascend 950DT 上吞吐/时延优于多个跑在 GB300 上的更小开源模型。",
+          "index": 8
+        },
+        {
+          "title": "PD-Flow: Turning Parallel Dataflows into Kernel Holobionts for Unified Multimodal Model Training",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Peng Yu, Yuankai Fan, Junxiao Gao, Tian Li, Bihuan Chen, Jiawei Shao, Yin Chen",
+          "institutions": "Fudan University, Institute of Artificial Intelligence (TeleAI), China Telecom",
+          "abstract": "统一多模态模型（UMM）在单一架构内整合多模态理解与生成，其双流设计暴露出既有训练系统未利用的并发机会：不同流的异构 kernel 数据无关，且压的是互补硬件。但现有并发方法粒度粗、不考虑 kernel 异构性，常产生负收益。PD-Flow 是编译器与运行时系统，自动把数据无关 kernel 变换为优化过的共执行对；受生态共生启发提出 holobiont 抽象，用来描述随训练负载自适应的 kernel 共执行配置，并把它当作一等建模单元，分三层细粒度处理：SM 内捕捉计算-访存流水重叠，SM 间捕捉缓存层级效应，跨设备建模分布式通信以隐藏时延。",
+          "contributions": [
+            "观察到 UMM 双流的异构 kernel 数据无关且压互补硬件，是现有训练系统未利用的并发机会。",
+            "提出 holobiont 抽象作为 kernel 共执行配置的一等建模单元，并分 SM 内/SM 间/跨设备三层细粒度建模。",
+            "以编译器 + 运行时自动完成 kernel 配对与共执行，不需开发者改写模型代码，并保持 Megatron-LM 易用性。"
+          ],
+          "conclusions": [
+            "多模态双流训练的性能来自异构 kernel 的互补共执行，粗粒度并发反而有害。",
+            "把共执行决策编译化、自动化，可在不改训练框架用法的前提下稳定获益。"
+          ],
+          "experiments": [
+            "集成进 Megatron-LM，在五个主流统一多模态模型上评测，端到端平均加速 1.26×（最高 1.53×）。",
+            "相比三种近期 kernel 共执行方法中最好的再快 1.18×（最高 1.41×）。",
+            "跨设备层建模分布式通信后进一步隐藏时延，且保持框架既有易用性。"
+          ],
+          "significance": "把「理解流与生成流并行」这一多模态训练的结构性机会变成可编译的自动优化，为统一多模态训练提供通用加速层。",
+          "arxivUrl": "https://arxiv.org/abs/2612.10676",
+          "pdfUrl": "https://arxiv.org/pdf/2612.10676.pdf",
+          "takeaway": "UMM 双流 kernel 可互补共执行，holobiont 抽象把这件事自动化。",
+          "keyExperiment": "Megatron-LM 上五个 UMM 平均加速 1.26×（最高 1.53×）。",
+          "index": 9
+        },
+        {
+          "title": "FACT: High-throughput Constrained Decoding for Agent Function Call Serving via GPU Acceleration",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-08",
+          "authors": "Ziheng Qin, Jiuchen Shi, Zhiyuan Hu, Yuhui Li, Jiannong Cao",
+          "institutions": "The Hong Kong Polytechnic University",
+          "abstract": "现代 LLM 服务中，函数调用的严格模式依赖约束解码来保证 schema 合法，但现有约束解码后端吞吐偏低：约束施加通过 CPU 侧符号执行或逐请求文法处理完成，迫使 GPU 在每步解码后等待，形成 GPU 气泡；在大 batch、多 schema 的工作负载下更严重，因为不同请求可能遵循不同的函数调用 schema。作者观察到实际函数调用 schema 有界且高度规整，可表示为分词器感知的确定性有限自动机（DFA）并用并行 GPU 查表来施加约束。FACT 由 Compact Schema Builder 与 GPU Batch Constraint Executor 组成：前者把 schema 预编译成紧凑的 GPU 常驻 DFA 表，后者在 GPU 上批处理合法 token 掩码与 DFA 状态更新。",
+          "contributions": [
+            "定位约束解码的吞吐瓶颈在 CPU 侧符号执行/逐请求文法处理，使 GPU 每步解码后空等形成气泡。",
+            "把函数调用 schema 预编译为分词器感知的 DFA，并让表常驻 GPU，用并行查表替代逐请求文法推进。",
+            "以 GPU 批执行器统一处理合法 token 掩码与 DFA 状态更新，支持大 batch 多 schema 混合负载。"
+          ],
+          "conclusions": [
+            "结构化输出约束应当下沉到 GPU 表查找，而不是在 CPU 上做符号执行。",
+            "在保证 100% schema 合法的前提下，约束解码可与大 batch 服务共存而不成为瓶颈。"
+          ],
+          "experiments": [
+            "大 batch 多 schema 函数调用负载下，TPS 平均提升 2.02×（对比此前 SOTA 约束解码后端）。",
+            "端到端函数调用准确率评测中保持 100.00% 的 schema 合法输出。",
+            "消除了每步解码后 GPU 等待 CPU 约束推进的气泡。"
+          ],
+          "significance": "把 agent 工具调用的结构性约束从 CPU 瓶颈变成 GPU 上的查表动作，使严格模式可作为默认能力而非性能代价。",
+          "arxivUrl": "https://arxiv.org/abs/2612.09790",
+          "pdfUrl": "https://arxiv.org/pdf/2612.09790.pdf",
+          "takeaway": "约束解码的 GPU 化：DFA 表常驻显存，TPS 提升 2.02× 且 schema 100% 合法。",
+          "keyExperiment": "TPS 平均 2.02×，schema 合法率 100.00%。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
