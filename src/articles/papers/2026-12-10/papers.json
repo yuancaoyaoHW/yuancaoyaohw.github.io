@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-10",
+  "title": "2026-12-10 论文精选",
+  "lede": "今日主线是“把 KV cache 搬离 GPU”：CXL 共享内存做机架级 KV 交接、CPU 侧按读取时间重写缓存、扩散 LLM 按层抢占，外加细粒度 MoE 训练的通信重叠与智能体流量的会话级画像。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 563
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "5 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "2 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "5 篇推荐",
+      "papers": [
+        {
+          "title": "TraCT: Disaggregated LLM Serving with CXL Shared Memory KV Cache at Rack Scale",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-09",
+          "authors": "Dongha Yoon, Junesoo Kang, Younghoon Min, Hoshik Kim, Sam H. Noh, Jongryool Kim",
+          "institutions": "SK Hynix America, Virginia Tech",
+          "abstract": "分离式 LLM 服务把 prefill 与 decode 拆开可提升资源利用率，但 KV cache 张量必须经网络栈在 worker 间搬运。CXL 共享内存理论上可免掉这次传输并在机架级复用前缀，但现网设备缺少跨主机原子操作与缓存一致性。TraCT 把 KV 交接与前缀复用统一进 CXL 共享内存：用两级锁完成跨节点互斥，用软件可见性协议补偿非一致内存，用共享对象目录支撑无指针数据结构。系统实现为通用 CXL 共享内存库与 vLLM 外部 KV cache 插件，不改模型与调度器即可接入。在 1P1D 的 ShareGPT 负载、100 并发会话下，平均 TTFT 降低 2.6 倍、P99 TTFT 降低 3.0 倍、goodput 提升 1.9 倍（对比 LMCache）；2P2D 智能体负载 16 会话下吞吐为 MooncakeStore 的 1.4 倍。",
+          "contributions": [
+            "把分离式服务中「KV 传输」与「前缀复用」两件事合并到机架级 CXL 共享内存，绕开网络栈搬运。",
+            "提出两级锁、软件可见性协议与共享对象目录三项机制，在无跨主机原子与无缓存一致性的 CXL 设备上实现安全的跨节点 KV 共享。",
+            "以 vLLM 外部 KV cache 插件形式落地，无需改动模型代码即可部署。"
+          ],
+          "conclusions": [
+            "CXL 共享内存可作为机架级 KV 共享的有效底座，代价主要落在软件层面的同步与可见性管理，而非硬件带宽。",
+            "在解码密集的智能体负载上，共享内存式 KV 复用相对分布式存储方案（MooncakeStore）的收益更明显。"
+          ],
+          "experiments": [
+            "100 并发 ShareGPT、1P1D：平均 TTFT 降低 2.6 倍，P99 TTFT 降低 3.0 倍，goodput 提升 1.9 倍（vs LMCache）。",
+            "2P2D、16 并发智能体负载：请求吞吐为 MooncakeStore 的 1.4 倍，平均 TTFT 降低 3.1 倍。",
+            "实现形态为通用 CXL 共享内存库加 vLLM 外挂 KV cache 插件，验证不改内核即可获得收益。"
+          ],
+          "significance": "首次把 CXL 共享内存做成可分发的 KV cache 底座，为机架级前缀复用提供了不依赖网络栈的工程路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.13607",
+          "pdfUrl": "https://arxiv.org/pdf/2612.13607.pdf",
+          "takeaway": "CXL 共享内存做 KV 交接，免除网络传输并支持机架级前缀复用。",
+          "keyExperiment": "100 并发 ShareGPT 下平均 TTFT 降 2.6 倍、P99 降 3.0 倍，goodput 比 LMCache 高 1.9 倍；2P2D 智能体负载吞吐为 MooncakeStore 的 1.4 倍。",
+          "index": 1
+        },
+        {
+          "title": "Rearchitecting the KV Cache for On-CPU LLM Serving",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.OS",
+          "date": "2026-12-09",
+          "authors": "Gyuyeong Kim, Soobin Cho",
+          "institutions": "Yonsei University",
+          "abstract": "在带矩阵引擎（如 Intel AMX）的 CPU 上做前缀缓存，与 GPU 上的 KV cache 面临完全不同的瓶颈：CPU 读取缓存 KV 的速率远低于 GPU，因此优化的目标不是「少存」而是「少读、读得快」。作者指出两个后果：其一，缓存命中请求的注意力核会反复读取同一段前缀，命中反而变贵；其二，量化 KV 并不总更快，因为每次读取都要先做类型转换。为此提出 TileKV：让命中请求的注意力计算共享对前缀的每次读取，把前缀读取次数压到少数几次；把缓存 KV 存放为 INT8，使矩阵引擎可直接相乘、免去转换；并按预测的「读取缓存 KV 的时间」组织每个解码步，使请求守住 TPOT SLO。TileKV 在 vLLM 上以 Intel AMX CPU 实现，goodput 较原版 vLLM 最高提升 48.3 倍。",
+          "contributions": [
+            "指出 CPU 侧 KV 前缀缓存的瓶颈是读取时间而非容量，量化格式会因每次读取的类型转换而抵消收益。",
+            "三项设计：命中请求共享前缀读取、INT8 存储直供矩阵引擎、按预测读取时间做步级调度以维持 TPOT SLO。",
+            "在 vLLM + Intel AMX CPU 上实现，goodput 最高提升 48.3 倍。"
+          ],
+          "conclusions": [
+            "CPU 上的 KV cache 需要「读取时间感知」的设计，直接沿用 GPU 侧以容量为中心的策略会浪费算力。",
+            "整数格式只有在硬件可直乘时才真正加速，量化收益必须与核实现联合评估。"
+          ],
+          "experiments": [
+            "对比原版 vLLM，goodput 最高提升 48.3 倍（Intel AMX CPU）。",
+            "INT8 缓存 KV 免去每次读取的类型转换，是 read-bound 场景的关键。",
+            "按预测读取时间做步级调度，使 decode 请求在 TPOT SLO 内完成。"
+          ],
+          "significance": "把 KV cache 从「容量优化」推向「读取时间优化」，为 CPU 推理服务器给出了可观的吞吐空间。",
+          "arxivUrl": "https://arxiv.org/abs/2612.12029",
+          "pdfUrl": "https://arxiv.org/pdf/2612.12029.pdf",
+          "takeaway": "CPU 上 KV 缓存的瓶颈是读取时间，用共享读取 + INT8 直乘 + 时间驱动调度解决。",
+          "keyExperiment": "在 vLLM + Intel AMX CPU 上 goodput 最高提升 48.3 倍。",
+          "index": 2
+        },
+        {
+          "title": "dLLMSlice: Elastic SM Partitioning and Layer-Preemptible Refresh for Diffusion LLM Serving",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-09",
+          "authors": "Mona Moghadampanah, Adib Rezaei Shahmirzadi, Farhana Amin, Dimitrios S. Nikolopoulos",
+          "institutions": "Virginia Tech",
+          "abstract": "扩散大模型通过迭代精化逐块生成文本，配合块级 KV 缓存后推理在昂贵的全上下文 Refresh 与轻量的 Reuse 之间交替。现有系统在时间维度共享 GPU，Reuse 必须排在长 Refresh 之后；改用空间隔离虽能缓解阻塞，但 Refresh 不可抢占，空闲 SM 无法回收、高优先级 Refresh 也被拖慢。dLLMSlice 让两类阶段弹性共享 SM：核心机制 LayerRefresh 逐层执行 Refresh，使执行可抢占、可重新分配 SM 且不必重算已完成层；工作感知调度器按剩余工作量给 Refresh 排优先级并做等待式提升。在 A100 上评测 LLaDA-8B 与 Dream-7B、L40S 上评测 LLaDA-8B：80% 延迟 SLO 达成率下服务容量比 Sangam 提升 7–30%，高负载 goodput 提升 15–45%。",
+          "contributions": [
+            "首次把扩散 LLM 服务的 Refresh/Reuse 两阶段做成可弹性抢占的空间共享，而非时间片串行或静态隔离。",
+            "LayerRefresh 以层为粒度执行 Refresh，支持抢占与 SM 重分配，且不产生额外近似误差（logits 逐位一致）。",
+            "工作感知调度器按剩余工作量排序 Refresh，配合等待式优先级提升兼顾吞吐与尾延迟。"
+          ],
+          "conclusions": [
+            "层粒度可抢占执行是扩散 LLM 服务提升 GPU 利用率的关键，且不牺牲数值正确性。",
+            "空间弹性共享比时间共享在高负载下更能同时改善 goodput 与容量，代价需要靠调度参数控制尾延迟。"
+          ],
+          "experiments": [
+            "A100、80% 延迟 SLO：服务容量比 Sangam 提升 7–30%；L40S 上提升 5–30%。",
+            "A100 高负载下 goodput 提升 15–45%，两个负载尾延迟升幅不超过 3%。",
+            "LayerRefresh 在隔离测量中开销不超过 0.2%，且验证运行 logits 逐位一致；按线性扩展估算可减少 23% 的 GPU 需求。"
+          ],
+          "significance": "为扩散语言模型这类「迭代精化」范式补齐了服务系统层，说明其服务瓶颈与自回归模型并不相同。",
+          "arxivUrl": "https://arxiv.org/abs/2612.13541",
+          "pdfUrl": "https://arxiv.org/pdf/2612.13541.pdf",
+          "takeaway": "扩散 LLM 的 Refresh 按层拆开即可抢占，让 GPU 在 Refresh 与 Reuse 间弹性切片。",
+          "keyExperiment": "A100 上 80% SLO 达成时容量提升 7–30%，高负载 goodput 提升 15–45%，logits 逐位一致。",
+          "index": 3
+        },
+        {
+          "title": "FacetMoE: Rethinking MoE Training for Fine-Grained Experts",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-09",
+          "authors": "Ximeng Liu, Chenjie Wang, Yufeng Li, Yubin Wang, Junwei Feng, Zhuoheng Zhang, Xiaoling Zhou, Yiqiao Liao, Chengru Song",
+          "institutions": "Independent Researcher",
+          "abstract": "细粒度 MoE 通过激活更多、更窄的专家提升模型质量，而专家 FLOPs 总量不变。但这一不变掩盖了执行特征的根本转变：每 token 激活更多专家让原本稀疏的通信近乎稠密；更大的专家池抬高高精度路由开销；把同样计算切给更多窄专家会放大激活流量与临时存储，降低算术强度。FacetMoE 针对这三点重设计训练系统：利用通信稀疏性衰减，用硬件辅助的 AllGather/ReduceScatter 把 token 分发与路由解耦，使通信与路由、专家计算重叠；用窗口累加与 FP32 合并把高精度路由搬上 Tensor Core；重设计 MXFP8 专家计算。MoE 层最高取得 2.50 倍加速且精度相当；端到端在 8 GPU 上训练 FG-OLMoE、64 GPU 上续训 120B 的 Nemotron 3 Super，吞吐最高为 Megatron-Core 的 2.00 倍。",
+          "contributions": [
+            "指出细粒度 MoE 的真实瓶颈是通信密度、路由精度与算术强度三者同时恶化，而非 FLOPs。",
+            "用 AllGather/ReduceScatter 解耦 token 分发与路由，实现通信与路由、专家计算的双重重叠。",
+            "MXFP8 专家计算经核融合、共享 FP8 表示与片上激活重放重设计，端到端吞吐最高 2.00 倍于 Megatron-Core。"
+          ],
+          "conclusions": [
+            "MoE 训练系统的设计必须随专家粒度变化而变，稀疏通信假设在细粒度下不再成立。",
+            "把通信原语从 All-to-All 换成可重叠的集合通信，是大规模训练吞吐提升的主要来源之一。"
+          ],
+          "experiments": [
+            "MoE 层级别相对最快的基线取得最高 2.50 倍加速，精度相当。",
+            "端到端：8 GPU 从零训练 FG-OLMoE、64 GPU 续训 120B Nemotron 3 Super，吞吐最高为 Megatron-Core 的 2.00 倍。",
+            "与 MXFP8 HybridEP 相比，两次 10.5 亿 token 训练各快 1.38 倍，峰值显存低 22–54%，验证损失相当。"
+          ],
+          "significance": "把「专家更细」这一模型侧趋势翻译成系统侧改动，给出了细粒度 MoE 训练的可落地解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.12992",
+          "pdfUrl": "https://arxiv.org/pdf/2612.12992.pdf",
+          "takeaway": "细粒度 MoE 把稀疏通信变稠密，靠集合通信重叠 + FP8 核融合找回吞吐。",
+          "keyExperiment": "MoE 层最高 2.50 倍、端到端最高 2.00 倍于 Megatron-Core，显存低 22–54%。",
+          "index": 4
+        },
+        {
+          "title": "From Requests to Sessions: A Large-Scale Characterization of Human-Driven Agentic Workloads",
+          "score": 4.1,
+          "channel": "AI Infra",
+          "category": "cs.NI",
+          "date": "2026-12-09",
+          "authors": "William Nixon, Muxin Tian, Yunjia Zheng, Haryadi S. Gunawi, Juncheng Yang",
+          "institutions": "University of Chicago, Harvard University, University of Toronto",
+          "abstract": "编码智能体正成为 LLM 推理流量增长最快的来源，但其负载特征仍缺乏系统认识，已有工作多聚焦通用 LLM 流量，对智能体行为解释力有限。本文分析 FreeInference 生产环境 3.7 个月的真实流量：2090 亿输入 token、1.2 万会话、13 种智能体框架，从「会话」而非「请求」出发揭示被请求中心视角掩盖的性质。主要发现：多数智能体会话寿命很长，由 LLM-工具循环的突发段与长用户空闲期交替构成；上下文显著增长但大部分被缓存，输出保持很短，导致缓存读取主导 token 量与 API 成本；活跃会话的延迟由工具执行主导，但工具并行仍不常见；前缀复用被长空闲期与框架对上下文的改动打断。作者实测 15 分钟的 KV 缓存保留时间即可覆盖大部分实际复用，更长的保留收益递减而存储成本明显上升，并公开了 trace 与分析流水线。",
+          "contributions": [
+            "以会话为单位刻画 3.7 个月、2090 亿输入 token、12K 会话、13 种框架的真实智能体流量。",
+            "给出四条关键结论：会话长寿命且突发化、缓存读取主导成本、工具执行主导延迟、前缀复用被空闲与上下文改写打断。",
+            "量化 KV 缓存保留时间的收益曲线，给出 15 分钟这一工程可用的保留窗口。"
+          ],
+          "conclusions": [
+            "智能体负载的设计应以会话与工具循环为单位，请求级指标会系统性低估缓存与空闲的影响。",
+            "KV 缓存保留策略存在明显拐点，盲目延长保留时间只增加存储成本。"
+          ],
+          "experiments": [
+            "样本规模：3.7 个月生产流量、2090 亿输入 token、1.2 万会话、13 种智能体框架。",
+            "缓存读取主导 token 量与 API 成本，输出 token 普遍很短。",
+            "15 分钟 KV 保留即可捕获大部分复用，更长时间收益递减。"
+          ],
+          "significance": "为智能体时代的推理服务提供了第一份大规模会话级画像，直接指导缓存与调度策略。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11778",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11778.pdf",
+          "takeaway": "智能体流量应按会话刻画：长寿命、工具循环突发、缓存读取主导成本。",
+          "keyExperiment": "2090 亿 token、12K 会话实测，15 分钟 KV 保留窗口覆盖大部分前缀复用。",
+          "index": 5
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Quantization Scientist: Agent-Driven Discovery of Optimized Quantization Recipes for LLM Serving",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-09",
+          "authors": "Jeffrey T. H. Wong, Cheng Zhang, Wayne Luk, Yiren Zhao",
+          "institutions": "Imperial College London, Quettaflop AI",
+          "abstract": "量化压缩 LLM 推理的显存、带宽与算力需求，但其端到端收益高度依赖部署环境：同样的方案在不同模型与 GPU 上的加速比可能相差数倍。通行做法是由专家提出单一量化方法，再努力证明它在所有模型-硬件组合上都更优，从而放弃部署特化优化的空间。QScientist 是首个全自动智能体框架，为当前这套部署发现新的量化方案，并把量化格式与底层 GPU 核协同设计，以充分利用硬件原语。整个搜索无需人工干预，在不同下游基准上越过现有 SoTA 量化方法的帕累托前沿，并在多种 GPU-模型对上发现真正新颖的策略。例如在 4 小时探索内，它在同精度下比 SoTA 的 MACaQ 快 1.26 倍（RTX PRO 6000）、比 NVIDIA NVFP4 快 1.23 倍（H200 + vLLM）。作者认为这说明自主智能体可以优化量化这类关键基础设施组件。",
+          "contributions": [
+            "把量化方案设计交给智能体自动搜索，针对具体「模型 + 硬件 + 服务栈」组合做部署特化优化。",
+            "量化格式与 GPU 核联合设计，而非先定量化格式再被动适配核。",
+            "在多个 GPU-模型对上越过 SoTA 的帕累托前沿，4 小时内即产出超越 MACaQ 与 NVFP4 的方案。"
+          ],
+          "conclusions": [
+            "量化不存在跨硬件通用的最优解，部署特化搜索比追求单一更强的方法更有价值。",
+            "智能体能在有限时间预算内复现并超越人类专家的量化协同设计流程。"
+          ],
+          "experiments": [
+            "4 小时探索内在相等下游精度下比 MACaQ 快 1.26 倍（RTX PRO 6000）。",
+            "在 H200 + vLLM 上比 NVIDIA NVFP4 快 1.23 倍。",
+            "跨多种 GPU-模型对均越过 SoTA 量化方案的帕累托前沿。"
+          ],
+          "significance": "把「量化协同设计」这一重人工环节自动化，指向用智能体持续优化推理基础设施的路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.12957",
+          "pdfUrl": "https://arxiv.org/pdf/2612.12957.pdf",
+          "takeaway": "让智能体按部署环境自动搜索量化方案并联合设计 GPU 核。",
+          "keyExperiment": "4 小时内同精度超越 MACaQ 1.26 倍（RTX PRO 6000）、超越 NVFP4 1.23 倍（H200 + vLLM）。",
+          "index": 6
+        },
+        {
+          "title": "FlashMEM: Bridging Agent Memory and Efficient LLM Inference",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-09",
+          "authors": "Huanming Shen, Mengyao Xu, Jiahao Wang, Yifan Zhang, Hongtao Chen, Chen Lin, Peilin Li, Ziwei Yuan, Yongwei Wu, Mingxing Zhang",
+          "institutions": "Tsinghua University (MADSys)",
+          "abstract": "长程任务要求智能体在很长的交互历史上持续推理，而「需要记住什么」取决于将来被问什么，记忆却必须提前构建。为容纳多样化的未来查询，现有系统倾向于保留越来越丰富的记忆，同时推高构建与推理成本。本文的核心观察是：保留对历史信息的访问并不需要把全部内容留在已构建的记忆里。FlashMem 因此协同设计智能体记忆与 LLM 服务：记忆组织既提供可直接使用的上下文，又引导按需回访原始证据；服务层发现记忆负载会以不同提示组合反复处理同一批文本片段，于是在共享前缀之外暴露出大量计算复用机会，引擎据此做高效 KV 复用。在 LoCoMo、LME-S、HaluMem 上性能分别提升 10.9%、33.1%、62.3%，推理成本下降 93.4%、91.1%、83.2%。",
+          "contributions": [
+            "指出智能体记忆的成本来自「为所有可能问题预构建」，主张只保留可寻址的索引、按需回访原文。",
+            "揭示记忆负载在共享前缀之外还有大量重复计算，据此实现跨同一文本片段不同提示组合的 KV 复用。",
+            "记忆组织与服务引擎联合设计，同时降低推理成本与存储占用。"
+          ],
+          "conclusions": [
+            "智能体记忆的关键不是压缩率而是访问结构：把可以后取的信息推迟取，能同时省钱与省存。",
+            "记忆工作负载的非前缀重复是此前被忽视的复用来源，值得在服务引擎里显式支持。"
+          ],
+          "experiments": [
+            "LoCoMo/LME-S/HaluMem 上性能分别提升 10.9%、33.1%、62.3%，推理成本下降 93.4%、91.1%、83.2%。",
+            "相比 SoTA PIC 方法 TTFT 降低 30.2%。",
+            "持久 KV 存储比 RAG + PIC 少 84.6%。"
+          ],
+          "significance": "把智能体记忆从「越全越好」扭转为「可寻址 + 按需回访」，并让服务层吃到这部分红利。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11982",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11982.pdf",
+          "takeaway": "记忆只留可寻址索引，按需回访原文，并把非前缀重复的 KV 复用显式做进服务引擎。",
+          "keyExperiment": "三个记忆基准性能提升 10.9%–62.3%，推理成本降 83%–93%，TTFT 降 30.2%。",
+          "index": 7
+        },
+        {
+          "title": "How Predictable Is Expert Routing in MoE Models?",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-09",
+          "authors": "Daize Dong, Ximeng Sun, Shwai He, Huanwei Di, Ang Li, Hongyi Wang, Jiang Liu",
+          "institutions": "AMD, Rutgers University, University of Maryland",
+          "abstract": "MoE 系统里许多环节都希望在路由真正选出专家之前就知道 token 会用哪些专家——从把专家从慢速内存预取、到专家负载均衡、再到对未来 token 做推测。这让问题回到一个基本点：模型未来的计算有多少已经被过去决定？本文给出统一框架，把路由预测从当前 token 扩展到未来解码步，并量化层内、跨层、跨步各信号对未来路由的贡献。在 16 个 MoE 模型上的测量给出三条结论：下一 token 约 90% 的专家激活可预测，但 64 步之后只剩约 18%；训练出的预测器能挽回约一半的下一步可预测性，其余依赖尚未采样的 token；预测在端侧和按窗口规划时确有收益，单用户在慢链路上缓存专家可节省 12%–14% 的建模解码时间。",
+          "contributions": [
+            "把「未来路由可预测性」形式化为跨层、跨步的统一框架，而非只看当前 token。",
+            "在 16 个 MoE 模型上给出可预测性的量化曲线：下一步约 90%，64 步后约 18%。",
+            "证明预测的实际收益集中在端侧与窗口规划，给出 12%–14% 的解码时间节省。"
+          ],
+          "conclusions": [
+            "MoE 路由的近期可预测性很高、远期很低，系统设计应把预取窗口控制在少数几步内。",
+            "训练式预测器只能补回约一半可预测性，剩余部分必须靠实际采样，过度依赖预测会带来收益上限。"
+          ],
+          "experiments": [
+            "16 个 MoE 模型的统计：下一 token 约 90% 专家激活可预测，64 步后降至约 18%。",
+            "预测器可挽回约一半的下一步可预测性。",
+            "端侧单用户慢链路缓存专家，节省 12%–14% 的建模解码时间。"
+          ],
+          "significance": "为 MoE 专家预取、负载均衡与推测执行给出了可预测性的量化边界，避免在收益有限的方向上过度投入。",
+          "arxivUrl": "https://arxiv.org/abs/2612.13265",
+          "pdfUrl": "https://arxiv.org/pdf/2612.13265.pdf",
+          "takeaway": "MoE 路由短期可预测、长期不可预测，预取窗口宜短。",
+          "keyExperiment": "下一步约 90% 可预测、64 步后仅约 18%，端侧缓存专家省 12%–14% 解码时间。",
+          "index": 8
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "2 篇推荐",
+      "papers": [
+        {
+          "title": "Architecture-aware Kimi Delta Attention Inference on AMX CPUs",
+          "score": 4.4,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-09",
+          "authors": "Yukun Zhou, Yiming Qiao, Guangxin He",
+          "institutions": "The Hong Kong University of Science and Technology, Tsinghua University",
+          "abstract": "配备 Intel AMX 的当代 CPU 为 LLM 推理提供了可观的矩阵算力，而 Kimi Delta Attention（KDA，delta 规则线性注意力）正快速进入生产模型。然而现有 KDA 推理核只面向 GPU，直接移植到 AMX CPU 会在 prefill 与 decode 两端严重变慢。作者定位出三条 GPU→CPU 架构反转：显式矩阵求逆带来的 prefill 算力税、片外分块暂存带来的 prefill 访存税、头内切片带来的 decode 同步栅栏税。围绕每核心私有 L2 缓存的整头局部性重新设计核：prefill 用头属分块串行递推与免同步的 value 维并行，decode 用融合的顺序整头执行。在 Kimi Linear 48B-A3B、64 核 Xeon AMX 上，prefill 核提速 2.66–3.21 倍、decode 核提速 1.17–1.59 倍。",
+          "contributions": [
+            "首次为 KDA 这类 delta 规则线性注意力提供 AMX CPU 专用推理核，而此前实现只针对 GPU。",
+            "归纳出三条 GPU→CPU 架构反转（算力税、访存税、同步栅栏税），解释移植失败的原因。",
+            "以整头 L2 局部性为核心重构 prefill 与 decode，prefill 提速最高 3.21 倍。"
+          ],
+          "conclusions": [
+            "线性注意力的核设计必须与目标硬件的缓存层级绑定，直接搬运 GPU 分块策略会同时浪费算力与带宽。",
+            "CPU 上做长上下文推理并非只能陪跑，AMX 类矩阵引擎配合合适核可显著缩小差距。"
+          ],
+          "experiments": [
+            "Kimi Linear 48B-A3B、64 核 Xeon AMX：prefill 核提速 2.66–3.21 倍。",
+            "同配置 decode 核提速 1.17–1.59 倍。",
+            "prefill 与 decode 的收益均来自消除片外暂存与跨核同步，而非单纯提高矩阵利用率。"
+          ],
+          "significance": "为线性注意力在 CPU 服务器上的落地提供了一套完整且经实测的核设计方法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.12960",
+          "pdfUrl": "https://arxiv.org/pdf/2612.12960.pdf",
+          "takeaway": "KDA 推理核必须按 AMX 的缓存层级重写，而非移植 GPU 分块策略。",
+          "keyExperiment": "64 核 Xeon AMX 上 prefill 核提速 2.66–3.21 倍、decode 核提速 1.17–1.59 倍。",
+          "index": 9
+        },
+        {
+          "title": "ResRound: Improving Native NVFP4 Training via Sparse Activation Residuals and Activation-Aware Weight Rounding",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-09",
+          "authors": "LuHan Zhang, Xinrui Yang, Shaohuai Shi",
+          "institutions": "Harbin Institute of Technology, Shenzhen",
+          "abstract": "NVFP4、MXFP4 等 4 位 GEMM 格式在原生硬件支持下带来更高吞吐，推动随机 Hadamard 变换、随机舍入等方法去缩小 FP4 与 BF16 训练的差距，但同等 token 预算下仍有精度赤字。本文通过受控的操作数级消融定位赤字来源，指出前向激活量化与权重量化是关键的条件性贡献者。ResRound 用三项技术把量化误差压到收敛性优于 NVFP4，同时保持 NVFP4 级吞吐：稀疏激活残差（SAR）用双侧阈值挑出大幅值、去均值后的离群激活并以稀疏 BF16 残差恢复；激活感知权重舍入（AWR）用采样后的量化激活调整 E2M1 的上下舍入方向而不改原生缩放因子；融合核把残差选择、量化、校正与 NVFP4 GEMM 合成一次操作。8 张 Blackwell GPU 上，Llama 2 7B 与 Llama 3.1 8B 训练吞吐达 BF16 的 1.33/1.30 倍。",
+          "contributions": [
+            "用操作数级消融指出前向激活与权重量化是 FP4 训练精度赤字的主要来源。",
+            "SAR 以稀疏 BF16 残差恢复离群激活，AWR 在不改缩放因子的前提下修正 E2M1 舍入方向。",
+            "融合核把残差选择、量化、校正与 NVFP4 GEMM 合成单次操作，保持反向图不变。"
+          ],
+          "conclusions": [
+            "FP4 训练的精度损失主要来自少数离群激活与权重舍入方向，二者可低成本修复。",
+            "保持原生缩放因子不变是维持吞吐的前提，任何改动都应落在舍入与稀疏校正层。"
+          ],
+          "experiments": [
+            "8 张 Blackwell GPU：Llama 2 7B / Llama 3.1 8B 训练吞吐为 BF16 的 1.33 倍 / 1.30 倍。",
+            "吞吐保持为 Transformer Engine 中 SoTA NVFP4 实现的 96.6% / 96.3%。",
+            "GPT-2 345M 与 Llama 1.24B 上分别挽回 TE-NVFP4 与 BF16 最终验证损失差距的 30.7% 与 40.0%。"
+          ],
+          "significance": "在不牺牲原生 FP4 吞吐的前提下把训练精度推向 BF16，降低了 4 位训练的落地门槛。",
+          "arxivUrl": "https://arxiv.org/abs/2612.11732",
+          "pdfUrl": "https://arxiv.org/pdf/2612.11732.pdf",
+          "takeaway": "FP4 训练误差主要来自离群激活与权重舍入，用稀疏残差 + 舍入修正即可大幅回收。",
+          "keyExperiment": "吞吐 1.33/1.30 倍于 BF16，并挽回 30.7%/40.0% 的精度差距。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
