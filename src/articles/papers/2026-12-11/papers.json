@@ -1,0 +1,343 @@
+{
+  "date": "2026-12-11",
+  "title": "2026-12-11 论文精选",
+  "lede": "今日主题：分离式服务的 KV 容量与通信-计算重叠。UnifiedKV 把冷 KV 挪到预填充侧 HBM，DModel 把暴露通信压到 0.79%，LigerMoE 用 RDMA + warp 特化把 all-to-all 融进内核；调度侧 Prism 用一次前向同时预测语义与输出长度，ShadowSched 则把生产内影子模拟做成持续自动调优。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 314
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "UnifiedKV: Cross-Phase KV Pooling for Disaggregated Sparse LLM Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Jiazhi Mi, Zicong Hong, Jian Lin, Ye Yang, Jiawei You, Haodong Wang, Yi Xiong, Qianli Liu, Yangjia Hu, Bochao Wang, Song Guo",
+          "institutions": "HKUST, EPFL, Universiti Sains Malaysia, USTC, Tencent",
+          "abstract": "常规的预填充-解码分离架构把两阶段的计算分开，却仍把所有 KV cache 限制在解码侧 HBM 中。原生稀疏注意力虽降低了单步 KV 读取量，但完整 KV 历史必须常驻以便后续选择，容量在算力之前就耗尽解码 HBM。作者指出两阶段内存需求互补：预填充 GPU 为活跃提示占用的 HBM 很少，可把前缀 cache 卸到主机 DRAM，腾出 HBM 存放解码 KV，经节点内 NVLink 低延迟访问。据此提出 UnifiedKV，把 KV 存储与解码并行度解耦：配对的预填充/解码 GPU 置于同一 NVLink 域，热稀疏 KV 页留在解码 GPU，冷页池化在预填充 HBM，阶段计算仍保持分离。系统引入逐层 KV 块管理、容量感知调度与双粒度缓存，并用可重叠的 NVLink Switch 检索内核把远端取数隐藏在本地注意力之后。",
+          "contributions": [
+            "观察到预填充与解码的 HBM 需求互补，提出跨阶段 KV 池化，把冷页放到预填充侧 HBM 并用 NVLink 取回，避免主机内存与 PCIe 进入解码关键路径。",
+            "解耦 KV 存储容量与解码并行度，使稀疏注意力所需的完整 KV 历史不再受解码侧 HBM 限制。",
+            "设计逐层 KV 块管理、容量感知调度与双粒度缓存，并提供与本地注意力重叠的 NVLink Switch 检索内核。"
+          ],
+          "conclusions": [
+            "在三类前沿稀疏注意力 MoE 模型的长上下文 agent 负载上，SLO 约束下的有效吞吐比纯 HBM 的 vLLM 高 1.49–1.77 倍。",
+            "相比主机卸载方案 HiSparse 提升 1.51–1.70 倍，在更严格延迟 SLO 下最多领先 5.30 倍。"
+          ],
+          "experiments": [
+            "相比纯 HBM vLLM：SLO 约束 goodput 提升 1.49–1.77 倍。",
+            "相比主机卸载的 HiSparse：提升 1.51–1.70 倍。",
+            "严格延迟 SLO 下对 HiSparse 最多领先 5.30 倍。"
+          ],
+          "significance": "把 KV cache 视为跨阶段的池化资源，而非解码侧独占，为分离式稀疏注意力服务提供了新的容量扩展维度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.15197",
+          "pdfUrl": "https://arxiv.org/pdf/2612.15197.pdf",
+          "index": 1,
+          "takeaway": "冷 KV 放进预填充侧 HBM、经 NVLink 取回，严格 SLO 下比主机卸载快 5.3 倍。",
+          "keyExperiment": "三类稀疏注意力 MoE 模型上 goodput 1.49–1.77×（对比 vLLM），严格 SLO 下对 HiSparse 最多 5.30×。"
+        },
+        {
+          "title": "DModel: Scheduling Communication-Computation Overlap for Hybrid-Parallel Foundation Model Training",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Zhixin Wang, Junwei Chen, Lantian Zhang, Hanning Wang, Zhaocheng Li, Yaling Liang, Shun Ye, Ruihang Zhang, Tianyi Zhou, Kang Yu, Xiaohe Hu, Siyuan Feng",
+          "institutions": "机构未标注（Nex 模型团队）",
+          "abstract": "现代基础模型混合了 MoE 层、多种注意力、多模态编码器与百万级 token 上下文，训练时既要快速迭代架构又要高集群吞吐。暴露的通信会阻塞计算，而重叠的集合通信又会与计算争抢流式多处理器（SM）。作者提出 DModel，跨数据并行、专家并行与上下文并行联合调度通信和内存搬运：把 FSDP2 与预取式无 SM all-gather、低 SM 多缓冲 reduce-scatter 结合在统一内存池上；配合流水线与 megakernel 化的专家并行、依赖感知的异步上下文并行、竞争感知卸载与选择性激活重计算。在 Nex N3-266B 上，256 至 1024 GPU 的弱扩展效率达 97.7%、强扩展效率 94.8%；可把 744B 参数模型在 256 GPU 上扩到 100 万 token 序列，并保留 8K 吞吐的 74.9%–85.6%。",
+          "contributions": [
+            "跨数据/专家/上下文三种并行维度联合调度通信与内存搬运，把集合通信从关键路径移出且尽量不占用计算 SM。",
+            "提出 megakernel 化的专家并行、依赖感知异步上下文并行与竞争感知卸载 + 选择性激活检查点的组合。",
+            "模型定义与后端优化解耦：并行布局外部配置、自定义内核经派发器路由，便于架构快速迭代。"
+          ],
+          "conclusions": [
+            "大模型长序列训练的核心矛盾是暴露通信与 SM 争用，重叠必须做到无 SM 占用与细粒度依赖感知。",
+            "框架已在若干十亿至数百亿参数生产模型上验证，具备工程可用性。"
+          ],
+          "experiments": [
+            "Nex N3-266B 上 256→1024 GPU 弱扩展效率 97.7%、强扩展效率 94.8%。",
+            "稳态 trace 中计算流利用率 94.2%，暴露通信仅 0.79%。",
+            "同等规模下吞吐为 TorchTitan 的 2.13–2.14 倍、Megatron-LM 的 2.58–2.64 倍。"
+          ],
+          "significance": "给出一套面向 MoE + 长上下文混合架构的训练系统组合拳，把通信开销压到 1% 以内。",
+          "arxivUrl": "https://arxiv.org/abs/2612.15224",
+          "pdfUrl": "https://arxiv.org/pdf/2612.15224.pdf",
+          "index": 2,
+          "takeaway": "稳态下计算流利用率 94.2%、暴露通信仅 0.79%，吞吐达 Megatron-LM 的 2.58–2.64 倍。",
+          "keyExperiment": "256→1024 GPU 弱/强扩展效率 97.7%/94.8%，吞吐 2.58–2.64× Megatron-LM。"
+        },
+        {
+          "title": "LigerMoE: Efficient Expert Parallelism via Warp-Specialized Communication-Compute Fusion",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Jari Kolehmainen, Chun-Mao Lai, Vaibhav Jindal, Autinn Au-Yeung, Chen Zhu, Arup De, Yiming Yue",
+          "institutions": "LinkedIn",
+          "abstract": "MoE 模型在扩展到大规模时依赖专家并行，而其效率受制于大量细碎的专家矩阵乘与昂贵的 all-to-all 通信。作者给出前向与反向的持久化融合 MoE 内核，用 warp 特化把通信与计算重叠：内核通过 RDMA 直接访问远端 GPU 上的数据，无需收发双方的协调握手；预分配的对称缓冲区支持 CUDA Graph 执行，且不需要预先指定每个专家的 token 容量。在 Qwen3-30B-A3B 上，前向内核在 8×H200 与 8×B200 上的吞吐分别比最强基线高 35% 与 129%，反向分别提升 4% 与 58%；在 8×H100 的 BF16 端到端训练中，训练步时间降低 57%，同时保留比 Megatron 默认 MoE 实现更高精度的中间计算。",
+          "contributions": [
+            "前向与反向都用持久化融合内核，以 warp 特化把 all-to-all 通信与专家计算在同一内核内重叠。",
+            "用 RDMA 直接读取远端 GPU 数据，免除双向收发协调；预分配对称缓冲区使内核可被 CUDA Graph 捕获，且不依赖每专家 token 容量上限。",
+            "反向同样融合并保持高精度中间计算，而不是靠降精度换取吞吐。"
+          ],
+          "conclusions": [
+            "专家并行的瓶颈在细碎 GEMM 与 all-to-all，二者必须在内核层面融合而不是在框架层交错调度。",
+            "该实现在新架构（B200）上收益更大，说明 warp 特化加 RDMA 的方案随硬件演进继续放大。"
+          ],
+          "experiments": [
+            "Qwen3-30B-A3B 前向吞吐：8×H200 比最强基线高 35%，8×B200 高 129%。",
+            "反向吞吐：8×H200 提升 4%，8×B200 提升 58%。",
+            "8×H100 BF16 端到端训练步时间降低 57%，且中间计算精度高于 Megatron 默认实现。"
+          ],
+          "significance": "把 MoE 的通信-计算融合做到内核级，是当前专家并行最直接的性能来源之一。",
+          "arxivUrl": "https://arxiv.org/abs/2612.13720",
+          "pdfUrl": "https://arxiv.org/pdf/2612.13720.pdf",
+          "index": 3,
+          "takeaway": "B200 上 129% 的前向吞吐提升，训练步时间降 57% 且精度更高。",
+          "keyExperiment": "8×B200 前向吞吐 +129%、8×H100 训练步时间 −57%（Qwen3-30B-A3B）。"
+        },
+        {
+          "title": "CARTA: Coordinating Session Admission, Context Compaction, and Cache Eviction for Memory-Constrained LLM Agent Serving",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Yanhang Shi, Jian Li, Yong Liu",
+          "institutions": "Stony Brook University, New York University",
+          "abstract": "批量 agent 负载在共享推理引擎上并发运行多步会话，工具执行与模型推理交错。不断增长的前缀缓存在固定显存预算下限制了并发度：会话准入过多会引发反复的缓存驱逐与上下文重算，导致吞吐崩溃。上下文压缩可以缩小单会话内存占用以提升并发，但改写后的上下文可能不再匹配已缓存的前缀，又会触发 KV 重算。CARTA 利用预期的上下文缩减提前指导会话准入与缓存驱逐：为每个空闲会话生成压缩计划，选择性屏蔽较早的工具结果，并权衡未来请求累计节省的 token 与恢复被屏蔽结果所需代价；准入控制按压缩后的预计内存动态调整并发上限；驱逐策略同时权衡立即回收的内存、压缩带来的持续节省与重预填充成本；只有在保留全部可复用缓存 token 时才在前缀查找处应用压缩计划。系统实现在 vLLM 上，在内存受限的 SWE-bench 回放中把平均请求吞吐提高 14%–32%。",
+          "contributions": [
+            "把会话准入、上下文压缩与缓存驱逐三者统一到一个预期压缩量驱动的决策框架中，而不是各自独立调参。",
+            "压缩计划生成器按未来请求的累计 token 节省与恢复代价做取舍，并只在可保留全部可复用前缀时才落地。",
+            "准入控制与驱逐策略都以压缩后的预计内存为准，避免「驱逐—重算」的抖动。"
+          ],
+          "conclusions": [
+            "agent 服务的并发瓶颈不只是显存，而是前缀复用与上下文长度的耦合；提前预判压缩量可以打破吞吐崩溃。",
+            "压缩带来 36% 的上下文 token 减少，任务解决率仅从 72.6% 降到 71.7%。"
+          ],
+          "experiments": [
+            "内存受限的 SWE-bench 回放中平均请求吞吐比自适应准入控制器 Concur 高 14%–32%。",
+            "49 个 SWE-bench Verified 任务、106 次续写中累计上下文 token 减少 36%。",
+            "续写解决率 71.7%（无压缩为 72.6%），质量损失边缘。"
+          ],
+          "significance": "给出 agent 服务场景下「准入-压缩-驱逐」协同的第一份系统化方案，兼顾吞吐与任务质量。",
+          "arxivUrl": "https://arxiv.org/abs/2612.14381",
+          "pdfUrl": "https://arxiv.org/pdf/2612.14381.pdf",
+          "index": 4,
+          "takeaway": "上下文 token 降 36% 而解决率仅降 0.9 个百分点，吞吐提升 14%–32%。",
+          "keyExperiment": "SWE-bench 回放吞吐 +14%~32%（对比 Concur），上下文 token −36%，解决率 71.7% vs 72.6%。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Async Attention",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-10",
+          "authors": "Jonas Knupp, Sohir Maskey, Philipp Scholl, Kristian Kersting",
+          "institutions": "Aleph Alpha Research, TU Darmstadt, Hessian.AI, DFKI",
+          "abstract": "长上下文 LLM 解码慢且吃显存，因为每一层都要等注意力读完不断增长的 KV cache，而 KV cache 会占满稀缺的 GPU 显存。作者提出异步注意力：把注意力输出的使用推迟到后续步，使注意力离开解码关键路径。解码时异步注意力可与后续层并行执行、跨相邻 token 批处理以共享 KV 读取，或作为稀疏注意力/检索在 CPU 上对上载的 KV cache（或向量库）执行，从而隐藏其延迟并把 GPU 显存占用变为常数。预填充与序列并行训练不会因此加速。在约 12B 参数的 MoE、约 3.5T 训练 token 上做受控消融，平均精度下降 0.3 个百分点；而在 128k–10M 上下文下，注意力解码延迟分别降低 1.9–4.9 倍（GPU 稠密）、3.3–7.5 倍（GPU 稀疏）与至少 52–124 倍（CPU 稀疏）。",
+          "contributions": [
+            "把注意力从同步关键路径改为「延迟一步使用输出」，用时间维度换显存的常数化。",
+            "给出三种落地形态：与后续层并行、跨相邻 token 批处理共享 KV 读取、CPU 侧稀疏/检索式注意力。",
+            "以约 12B MoE、3.5T token 的受控消融量化精度代价，而非仅报告速度。"
+          ],
+          "conclusions": [
+            "精度代价极小（−0.3 个百分点）而延迟收益随上下文线性放大，是罕见的低代价近似。",
+            "预填充不受益，说明该方法的收益来自「逐 token 串行等待」这一结构性瓶颈。"
+          ],
+          "experiments": [
+            "128k–10M 上下文：稠密 GPU 注意力解码延迟降低 1.9–4.9 倍。",
+            "GPU 稀疏注意力延迟降低 3.3–7.5 倍。",
+            "CPU 稀疏注意力延迟至少降低 52–124 倍，且 GPU 显存占用保持恒定。"
+          ],
+          "significance": "揭示解码的串行依赖才是长上下文真正的瓶颈，异步化是一条被低估的优化轴。",
+          "arxivUrl": "https://arxiv.org/abs/2612.13771",
+          "pdfUrl": "https://arxiv.org/pdf/2612.13771.pdf",
+          "index": 5,
+          "takeaway": "把注意力推迟一步，10M 上下文下 CPU 稀疏注意力解码快 52–124 倍，精度仅降 0.3 点。",
+          "keyExperiment": "约 12B MoE/3.5T token 上精度 −0.3 个百分点；128k–10M 延迟降 1.9–4.9×（GPU 稠密）至 52–124×（CPU 稀疏）。"
+        },
+        {
+          "title": "Two Birds, One Pass: Unified Prefill and Decode Routing for PD-Disaggregated LLM Serving",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Tiancheng Zhang, Yunfeng Zhao, Cheng Zhang, Xiaofei Wang",
+          "institutions": "Tianjin University, Tianjin University of Finance and Economics",
+          "abstract": "分布式 LLM 服务日益采用预填充-解码（PD）分离：预填充与解码实例分开供给，但高效路由仍然困难——预填充路由要在 KV cache 复用与负载均衡间取舍，解码路由要在有限显存下应对不可预测的生成需求。作者提出 Prism，一个统一路由框架，用一次轻量的仅预填充前向同时导出两路互补信号：提取语义表示用于预填充路由，预测输出长度用于解码调度。语义感知预填充路由器维护紧凑的实例表示，联合优化缓存亲和与负载均衡；长度感知解码路由器利用预测的生成需求，在异构解码实例间做显存感知的请求放置，缓解解码拥塞。在两种模型、两种负载与三种路由基线上的评估显示，相比前缀感知基线，Prism 在保持有效 KV cache 复用的同时显著降低路由开销；高负载场景下端到端 P99 延迟最多降低 95.7%。",
+          "contributions": [
+            "一次仅预填充前向同时产出语义表示与输出长度预测，把两段路由的信号采集合并到同一遍计算。",
+            "语义感知预填充路由以紧凑实例表示联合优化缓存亲和与负载均衡，避免只做前缀匹配导致的倾斜。",
+            "长度感知解码路由利用预测生成长度做显存感知放置，缓解解码拥塞。"
+          ],
+          "conclusions": [
+            "PD 分离下两阶段路由目标不同但可共享同一次前向的信号，统一采集能显著压低路由开销。",
+            "高负载下延迟收益主要来自解码拥塞的缓解，而非单纯的前缀命中率提升。"
+          ],
+          "experiments": [
+            "两种模型、两种负载、三种基线：相比前缀感知基线显著降低路由开销并保持 KV 复用。",
+            "高负载场景下端到端 P99 延迟最多降低 95.7%。"
+          ],
+          "significance": "把「预测输出长度」引入解码路由，是 PD 分离调度中被忽视但收益极高的信号。",
+          "arxivUrl": "https://arxiv.org/abs/2612.14893",
+          "pdfUrl": "https://arxiv.org/pdf/2612.14893.pdf",
+          "index": 6,
+          "takeaway": "一次前向同时给出语义与长度信号，高负载 P99 延迟最多降 95.7%。",
+          "keyExperiment": "高负载 E2E P99 延迟最多降低 95.7%，且路由开销低于前缀感知基线。"
+        },
+        {
+          "title": "HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-10",
+          "authors": "Po-Shen Chen, Brian J Chan, Chi-Chih Chang, Yahya Emara, Hen-Hsen Huang, Mohamed Abdelfattah, Kai-Chiang Wu",
+          "institutions": "Cornell University, National Yang Ming Chiao Tung University",
+          "abstract": "投机解码的草稿模型转向滑动窗口注意力，以约束长上下文下的 KV 显存与草稿耗时，但窗口读不到远端上下文，在 256K token 时接受长度最多下降 43%。作者提出 HiDraft，一种无需训练的无损方法，让滑动窗口草稿模型以窗口的显存与草稿耗时获得远端上下文：每次验证时，由目标模型的注意力选出草稿模型要读取的远端上下文页；分层草稿 KV 把未选中的页留在主机 DRAM，并在验证进行中取回被选中的页。在 11 组草稿-目标模型对上，HiDraft 解码比滑动窗口最多快 2.6 倍，并把 DFlash2 相对目标模型的平均加速比从 2.82 倍提升到 4.04 倍；它同样增强全注意力草稿模型，使 DSpark 在 256K token 下解码快 45%。在并发服务下，HiDraft 支持的请求数比「GPU 常驻选页」方案多 2.2 倍，而单步延迟接近窗口方案。",
+          "contributions": [
+            "训练无关、无损：不重新训练草稿模型，直接在验证阶段为窗口草稿注入远端上下文。",
+            "用目标模型注意力在验证时选页，形成「目标指导草稿」的分层 KV：未选页留主机 DRAM，选中页边验证边取回。",
+            "对滑动窗口草稿与全注意力草稿都有增益，且在并发服务下可扩展请求数。"
+          ],
+          "conclusions": [
+            "草稿模型的上下文缺失可以用验证阶段的延迟取数弥补，无需付出训练或显存常驻代价。",
+            "收益随上下文增长放大：256K 下对全注意力草稿也能提升 45%。"
+          ],
+          "experiments": [
+            "11 组草稿-目标模型对上，解码比滑动窗口最多快 2.6 倍。",
+            "DFlash2 相对目标模型的平均加速比从 2.82 倍升到 4.04 倍。",
+            "并发服务下支持比 GPU 常驻选页多 2.2 倍的请求数，单步延迟接近窗口方案。"
+          ],
+          "significance": "给长上下文投机解码补上「远端上下文可读」这一环，且不需要训练新草稿模型。",
+          "arxivUrl": "https://arxiv.org/abs/2612.14420",
+          "pdfUrl": "https://arxiv.org/pdf/2612.14420.pdf",
+          "index": 7,
+          "takeaway": "训练无关地把 DFlash2 的平均加速比从 2.82× 推到 4.04×。",
+          "keyExperiment": "256K token 下 DSpark 解码快 45%，11 组模型对最多 2.6×（对比滑动窗口）。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Dynamic-USP: Breaking the EP-Aware Compute-Memory-Communication Impossibility in Variable-Length Multimodal DiT Training",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Zhuoru Ma, Jiahao Zhang, Chuijing Zeng, Jinyuan Li, Xiaoling Zhou, Yiqiao Liao, Chengru Song",
+          "institutions": "Kling AI（快手）",
+          "abstract": "变长多模态 DiT 训练没有统一的「样本长度」概念：同一步内的联合序列长度会因分辨率、帧数与模态组合跨一个数量级。二次复杂度的 FlashAttention、子集路由的 MoE 计算、分层分段的激活显存，以及二维统一序列并行（USP）中从 Ulysses 到 Ring 的切换，构成等秩时间、受限显存与精简通信之间的三方权衡。作者提出 Dynamic-USP：一个确定性三阶段调度器，在每个 rank 的数据加载预取阶段运行，无需任何决策广播与内核改动。其白盒代价引擎在训练中校准，可预测布局步时与显存，涵盖二次注意力、分块 SonicMoE 饱和、GPU 时钟偏斜下暴露的 Ulysses/Ring 通信、EP 组同步与分段线性激活显存。三个阶段分别固定对齐的二维 USP 桶宽、在 Ring 重叠与显存交换修复约束下优化拓扑内打包、并联合优化 EP 组关键路径与组内等待。",
+          "contributions": [
+            "指出变长多模态 DiT 训练中「等秩时间-受限显存-精简通信」的三方不可能三角，并给出可判定的调度分解。",
+            "三阶段调度器在数据加载预取阶段运行，零决策广播、零内核改动，可直接叠加在现有 USP/EP 实现上。",
+            "白盒代价引擎在训练中在线校准，覆盖注意力、MoE 饱和、时钟偏斜通信与分段激活显存等非线性因素。"
+          ],
+          "conclusions": [
+            "校准后无需重拟合即可把各类 trace 收敛到 ±2.6% 以内（峰值显存相关性 ≥0.9975），并在 96.0% 的评估步上匹配离线 CP-SAT 的桶宽。",
+            "单一未调参配置即可覆盖 1×–8× 负载，避免静态并行度在高负载下的抖动与 OOM。"
+          ],
+          "experiments": [
+            "将 trace 收敛到 ±2.6% 以内，峰值显存相关性 ≥0.9975，96.0% 的步匹配离线 CP-SAT。",
+            "负载 1× 时比最佳静态并行度快 2.64%、比 SP8 节省 37% 步时；负载 8× 时避免 +37.4% 的抖动与 OOM。",
+            "EP 下第三阶段把组间偏斜降低 43%（池化步时 −1.58%，最多 −1.84%），组内等待降低 28%。"
+          ],
+          "significance": "把变长多模态 DiT 训练的并行度选择从静态经验推向在线可校准的确定性调度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.15211",
+          "pdfUrl": "https://arxiv.org/pdf/2612.15211.pdf",
+          "index": 8,
+          "takeaway": "在数据加载预取阶段在线求解三阶段调度：±2.6% 误差内、省 37% 步时、避免 37.4% 抖动。",
+          "keyExperiment": "单一配置覆盖 1×–8× 负载：比最佳静态并行度快 2.64%，负载 8× 时避免 OOM；EP 组间偏斜 −43%。"
+        },
+        {
+          "title": "Flash-GDN2 (Part 1): Fast and Spectrally Bounded Gated DeltaNet-2 on Blackwell",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-10",
+          "authors": "Aman Urumbekov",
+          "institutions": "机构未标注",
+          "abstract": "Gated DeltaNet-2（GDN-2）通过解耦逐通道的擦除门与写入门获得较强的线性注意力质量，但存在非正规瞬态放大，且 Triton 内核在 16K 以内一直落后于 FlashAttention-4。本文提出 Flash-GDN2：kkt_frob 是基于 warp 寄存器的 secular 求解器，实现固定维度的最近点椭球投影，配合 BF16 谱证书与线性时间隐式 VJP；二是一套 Python-JIT 的 Blackwell（SM100）内核集，基于 CuTe DSL 与 Triton。在公开的 1.45B（95.1B token）GDN-2 检查点上，kkt_frob 在零重训下把 64K/128K 的 ΔPPL 比 beta_guard 降低 1.9–3.4 倍。",
+          "contributions": [
+            "用谱有界的最近点椭球投影（kkt_frob）替代标量投影，在保持擦除选择性的同时消除非正规瞬态放大。",
+            "给出固定维度 secular 求解的 warp 寄存器实现、BF16 谱证书与线性时间隐式 VJP，使投影可直接嵌入训练。",
+            "发布面向 Blackwell（SM100）的完整内核套件，覆盖训练、变长、解码与树验证等形态，FP8 状态池化零溢出。"
+          ],
+          "conclusions": [
+            "线性注意力的数值稳定性可以只靠投影几何约束解决，无需改写门控结构。",
+            "在 B200 上该内核从 8K 起即超越 FlashAttention-4，说明线性注意力在内核层面已具备竞争力。"
+          ],
+          "experiments": [
+            "公开 1.45B/95.1B token 检查点上，零重训时 64K/128K ΔPPL 比 beta_guard 低 1.9–3.4 倍，聚合对比度保持 91.3%。",
+            "B200（FP32 g）上比 NVlabs Triton 快 2.9–4.5 倍（预填充）与 3.8–6.0 倍（训练），显存 −62.7%，8K 起超过 FA4。",
+            "比 NVIDIA Blackwell cuDNN 9.26 FROST 快 1.50–2.47 倍（稠密/变长训练）与 4.2–6.1 倍（T=1 解码，6,484 GB/s）。"
+          ],
+          "significance": "把「谱有界」从训练技巧变成内核原语，让线性注意力在 Blackwell 上真正可用。",
+          "arxivUrl": "https://arxiv.org/abs/2612.14177",
+          "pdfUrl": "https://arxiv.org/pdf/2612.14177.pdf",
+          "index": 9,
+          "takeaway": "零重训下把 64K/128K 的 ΔPPL 压到 beta_guard 的 1/1.9–1/3.4，B200 训练比 Triton 快 3.8–6.0 倍。",
+          "keyExperiment": "B200 训练 3.8–6.0× Triton、显存 −62.7%，解码 4.2–6.1× 超 cuDNN FROST（6,484 GB/s）。"
+        },
+        {
+          "title": "ShadowSched: Optimizing LLM Scheduling Continually with In-Production Shadow Simulation",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-10",
+          "authors": "Jiahao Wang, Kaixi Zhang, Shitong Chen, Xingda Wei, Sijie Shen, Jinyu Gu, Chenguang Fang, Wenyuan Yu, Rong Chen",
+          "institutions": "Shanghai Jiao Tong University (IPADS), Alibaba Group",
+          "abstract": "本文首次对阿里巴巴百炼（全球最大的模型即服务提供商之一）生产环境中的集群内 LLM 请求调度策略做了大规模刻画，并指出策略开发缺失的一环：每个集群的策略都必须持续定制与验证，而且要在生产规模上验证。然而人工开发太慢，小规模测试床又无法忠实复现在线性能，导致策略更新落后于生产。作者提出 ShadowSched，在全规模、基于 CPU 的模拟集群上持续自动调优每个集群的策略。仅靠模拟验证并不可靠——与生产的偏差会产出损害在线服务的策略，因此它用生产内影子模拟验证：把网关请求复制到模拟集群，检查保真度并比较候选策略；由于 LLM 请求是 GPU 密集的，旁路 CPU 模拟代价很低。为避免网关开销，它先在录制的 trace 上离线搜索，只把前 K 个策略放到线上做影子模拟。",
+          "contributions": [
+            "首次给出大规模生产集群（阿里百炼）LLM 调度的实测刻画，指出策略必须按集群持续定制并在线验证。",
+            "提出生产内影子模拟：复制真实网关请求到 CPU 模拟集群，用保真度检查把「模拟上更优」与「线上更优」对齐。",
+            "离线 trace 搜索 + 仅对前 K 名做在线影子的两级流程，使策略自动调优可在一天内完成（约 52 CPU 分钟 + 6 小时在线）。"
+          ],
+          "conclusions": [
+            "影子模拟与在线平均延迟的偏差在 8% 以内，足以支撑策略选型；自动调优策略稳定优于人工调优。",
+            "该方案已在多个千卡集群上运行一个月，服务最大 2.4T 参数模型。"
+          ],
+          "experiments": [
+            "影子模拟与线上平均延迟偏差在 8% 以内。",
+            "相比人工调优策略，平均延迟与 P90 延迟分别降低 13% 与 27%。",
+            "已在百炼多个千卡集群部署一个月，服务最大 2.4T 参数模型；单个策略调优约 52 CPU 分钟离线 + 6 小时在线。"
+          ],
+          "significance": "把调度策略研发从「人工经验 + 小测试床」变成「生产内影子模拟的持续自动调优」，是 LLM 服务系统工程的重要方法论。",
+          "arxivUrl": "https://arxiv.org/abs/2612.14428",
+          "pdfUrl": "https://arxiv.org/pdf/2612.14428.pdf",
+          "index": 10,
+          "takeaway": "影子模拟误差 <8%，自动策略比人工调优平均/P90 延迟低 13%/27%，已上千卡集群生产。",
+          "keyExperiment": "影子模拟与线上平均延迟偏差 ≤8%；平均延迟 −13%、P90 −27%（对比人工调优）。"
+        }
+      ]
+    }
+  ]
+}
