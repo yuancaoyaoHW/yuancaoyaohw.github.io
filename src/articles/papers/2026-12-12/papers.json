@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-12",
+  "title": "2026-12-12 论文精选",
+  "lede": "今日是 GPU 通信与 MoE 服务的密集日：从把归一化卷进 AllReduce 的 mega kernel，到专用通信 SM 的 MoE 解码，再到双列张量并行与 agent 驱动的引擎自优化。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 512
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "FuseFlow: Mega Kernel system for General and Efficient Computation and Communication Overlapping",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Mingjun Zhang, Shuyong Zhu, Ruohai You, Yanmin Jia, Xiaohe Hu, Han Zhang, Ping Zhang, Ruya Gu, Yujun Zhang",
+          "institutions": "中科院计算所, Infrawaves, 清华大学",
+          "abstract": "张量并行（TP）是满足大模型推理严格延迟要求的主流手段，但即便用 NVLink 这样的高速互连，通信开销也高达 20%。现有分解式与融合式方案通常只把单个通信算子与相邻的通用矩阵乘（GEMM）配对重叠，这种成对的作用域在 GEMM 较短、或 MoE 里的 topk 等中间算子阻断直接融合时，通信就暴露在关键路径上；而归一化本可融进 AllReduce，却仍留在关键路径。作者提出 FuseFlow，一个对稠密与 MoE 模型通用的 mega kernel，把 GEMM、通信与归一化三者联合融合：采用生产者-消费者流水线与 rank 交错 swizzle，并用 chunk 级通信解决 GEMM 与归一化的粒度不匹配；为压低指数级搜索空间，识别性能关键的 chunk 并剪掉无产出的搜索分支，再用 kernel 时长模拟器在 O(s) 级别预测候选配置的执行时间。",
+          "contributions": [
+            "提出 mega kernel：把 GEMM、集合通信与归一化整段联合融合，将归一化移入 AllReduce 内部，使其彻底离开关键路径，同时在 MoE 的 topk 等阻断算子处仍保持重叠。",
+            "设计生产者-消费者流水线与 rank 交错 swizzle，并引入 chunk 级通信，解决 GEMM 计算粒度与归一化粒度不匹配导致的通信裸露。",
+            "用 kernel 时长模拟器加性能关键 chunk 剪枝，把 chunk 配置的指数搜索压到 O(s) 量级，让细粒度调参在工程上可行。"
+          ],
+          "conclusions": [
+            "TP 通信不必以逐算子配对的方式重叠，把归一化一并卷入通信、按 chunk 流水推进可以获得更高且更稳定的隐藏率。",
+            "该方案对稠密与 MoE 两类模型均适用，说明“整段流水”比“算子配对”更接近通用的重叠抽象。"
+          ],
+          "experiments": [
+            "重叠带来的加速最高达 1.84×，端到端推理吞吐最高提升 1.31×。",
+            "在含 topk 阻断的 MoE 结构上仍能维持融合，而现有成对融合方案在此场景下通信完全暴露。",
+            "kernel 时长模拟器的配置预测与实测吻合，使 chunk 配置选择在 O(s) 复杂度下完成。"
+          ],
+          "significance": "把 TP 通信重叠从“逐算子配对”推进到“GEMM-通信-归一化整段流水”，是 NVLink 世代压低通信开销的通用解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16414",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16414.pdf",
+          "takeaway": "归一化并入 AllReduce、按 chunk 流水重叠，TP 通信隐藏率与吞吐同时提升。",
+          "keyExperiment": "最高 1.84× 重叠加速，端到端推理吞吐最高 1.31×。",
+          "index": 1
+        },
+        {
+          "title": "GC-ECO: Breaking the Latency Wall in Large-Scale MoE Decoding",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Peng Chen, Yong Li, Jiarui Liu, Ling Tang, Hailiang Zhao, Xianliang Chen, Kan Liu, Tao Lan, Shuiguang Deng",
+          "institutions": "浙江大学, 阿里巴巴",
+          "abstract": "专家并行（EP）下的 MoE 解码同时受两类瓶颈压制：HBM 权重读取量大，以及流水被最慢的那块 GPU 拖住。已有优化往往顾此失彼：MegaMoE 让通信与矩阵乘共享 SM，会压低 HBM 带宽；EPLB 把 token 均匀切给热专家的多个副本，又带来额外权重读取与固定尺寸硬件 tile 的填充浪费。作者在 GC-MoE 的空间 SM 划分基础上提出ECO：用专用通信 SM 消除 dispatch 停顿与 tile 不均衡，且不占关键路径；把 GC-MoE 的三步 dispatch 握手换成两步 push-then-pull 协议，先广播紧凑路由、再按需拉取激活；计算 SM 跑共享专家与单副本专家时，通信 SM 在线把多副本专家的 token 拼成整 tile，未使用的副本保持空闲。",
+          "contributions": [
+            "提出通信/计算 SM 空间划分的执行方案，用专用通信 SM 承担 dispatch，既消除停顿又不与 GEMM 争抢 HBM 带宽。",
+            "把三步 dispatch 握手简化为两步 push-then-pull：先广播紧凑路由信息，再按需拉取激活，降低协议往返开销。",
+            "在线把多副本专家的 token 拼装成整 tile、闲置未用副本，消除固定尺寸硬件 tile 造成的填充浪费与计算不均衡。"
+          ],
+          "conclusions": [
+            "大规模 EP MoE 解码的延迟瓶颈不只是权重读取，通信与计算争抢 SM 同样是主因，空间隔离比时间复用更有效。",
+            "在 32 卡在线服务中该方案仍稳定生效，说明其收益可迁移到真实生产配置而非仅离线基准。"
+          ],
+          "experiments": [
+            "在 8–32 块 GB200、DeepSeek-V4.1-Flash 与 GLM-5.3 生产 trace 上，MoE 层延迟较 MegaMoE+EPLB 最高降低 29.1%，多数设置与离线 oracle 相差 1 μs 以内。",
+            "32 卡 SGLang 在线服务中，32K 上下文内每输出 token 时间（TPOT）降低 10.8–11.7%，吞吐达 516.7k tok/s。",
+            "专用通信 SM 使 dispatch 停顿与 tile 不均衡同时消失，且未在关键路径上增加额外开销。"
+          ],
+          "significance": "给出“通信 SM 与计算 SM 空间划分 + 在线整 tile 打包”的 MoE 解码执行范式，直击超大规模 EP 服务的延迟墙。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16465",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16465.pdf",
+          "takeaway": "用专用通信 SM 承担 dispatch、在线拼整 tile，MoE 解码延迟直降近三成。",
+          "keyExperiment": "MoE 层延迟最高 -29.1%，在线 TPOT 降低 10.8–11.7%。",
+          "index": 2
+        },
+        {
+          "title": "Alcor: CPU-Assisted Hot-Expert Load Balancing for Distributed MoE Inference",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Tian Pan, Xingxing Liu, Ziyang Yang, Jingliang Liu, Yi Xie, Bin Guo, Zhongliang Zhou, Mao Miao, Hao Wang, Yi Liu, Mingfei Ma, Yongzhan He, Peilong Wang, Zhenyu Hou, Dou Shen",
+          "institutions": "百度, 北京邮电大学, Intel",
+          "abstract": "专家并行（EP）下的 MoE 推理存在路由倾斜：少数热专家压垮其所在 GPU rank，使其成为拖慢每个解码步的 straggler。现有专家并行负载均衡（EPLB）通过复制热专家缓解，但复制会增多活跃专家组与权重读取，还要占用稀缺的 HBM。作者提出 Alcor，一个 CPU 辅助的热专家卸载系统：利用空闲的 CPU 算力与主机内存吸收超额的热专家工作，既不改动 GPU 上的专家放置，也不增加常驻 HBM 的专家权重。在 EP dispatch 之前，它把选中的 token-专家分支改派到节点本地 CPU，与剩余 GPU 负载并发执行，并绕过 EP 的 all-to-all 交换；系统由容量约束的快路径调度器与较慢的 GPU 侧 EPLB 配合，用共享内存异步交接保持单一可重放的 GPU 执行图，并以重叠的 CPU 缓存预热把专家权重加载藏出关键路径。",
+          "contributions": [
+            "把热专家溢出工作卸载到节点本地 CPU 执行，绕过 EP all-to-all 且不改动 GPU 专家放置、不占额外 HBM，绕开了“复制热专家”与显存容量的硬约束。",
+            "设计容量约束的快路径调度器与 GPU 侧 EPLB 的两级配合，并用共享内存异步交接维持单一可重放的执行图，避免图重捕获。",
+            "用重叠的 CPU 缓存预热把专家权重加载隐藏在计算之后，使 CPU 侧执行不至于变成新的串行瓶颈。"
+          ],
+          "conclusions": [
+            "节点内本就闲置的 CPU 与主机内存是缓解 MoE 路由倾斜的“免费”资源，其边际成本远低于复制专家。",
+            "只需卸载一小部分（约 6–9%）分支即可显著削平最忙 rank 的负载，收益集中且实现代价低。"
+          ],
+          "experiments": [
+            "在最多 32 块 GPU、1K 输入 1K 输出的设置下，每 GPU 吞吐提升 4.2–13.7%。",
+            "CPU 卸载承接了 5.77–8.89% 的路由分支，最忙 rank 的路由分支负载下降 12.4–20.3%。",
+            "共享内存异步交接使 GPU 执行图保持单一可重放，无需在图捕获层面引入分支。"
+          ],
+          "significance": "把 CPU 侧闲置资源纳入 MoE EP 负载均衡，提供了一条不依赖专家复制与额外显存的低成本削峰路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16088",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16088.pdf",
+          "takeaway": "把 6–9% 的热专家分支改派给空闲 CPU，最忙 rank 负载降两成。",
+          "keyExperiment": "8–32 卡上每 GPU 吞吐 +4.2~13.7%，最忙 rank 分支负载 -12.4~20.3%。",
+          "index": 3
+        },
+        {
+          "title": "Edro: Microsecond-Scale Memory Bandwidth Control on Shared GPUs",
+          "score": 4.1,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Xiayang Jin, Yawen Wang, Francis Y. Yan",
+          "institutions": "伊利诺伊大学厄巴纳-香槟分校, Google",
+          "abstract": "把 LLM 负载混部可以提高 GPU 利用率：让尽力而为的后台负载去消费时延敏感主负载剩下的资源。现有系统通过隔离计算资源与显存容量来保护主负载，但对内存带宽只能做静态或间接的控制，因此无法响应 kernel 内部与 kernel 之间微秒级的带宽需求波动，只能保守预留资源来满足 SLO，GPU 资源因此闲置。作者提出 Edro，把网络拥塞控制的思想引入 GPU 显存带宽管理。其核心是微秒级带宽控制机制，包含两部分：一是常驻 GPU 的竞争传感器，持续发出小内存探针，探针延迟超过阈值即上报竞争；二是注入后台 kernel 的软件内存闸门，一旦检测到竞争就立即限制后台内存流量。两者在每个服务步内构成片上反馈闭环，再配合主机侧 SLO 感知策略，按步动态调整竞争阈值与两个负载间的计算分区。",
+          "contributions": [
+            "提出常驻 GPU 的竞争传感器，用持续小探针的延迟作为带宽竞争信号，把检测粒度从毫秒级压到微秒级。",
+            "在后台 kernel 中注入软件内存闸门，检测到竞争即刻限流后台流量，形成每个 serving step 内的片上闭环控制。",
+            "在主机侧引入 SLO 感知策略，按步联合调整竞争阈值与计算分区，在满足主负载 SLO 的前提下最大化后台吞吐。"
+          ],
+          "conclusions": [
+            "显存带宽是可精细调度的资源，微秒级闭环控制比静态预留更接近 SLO 与利用率的最优点。",
+            "片上反馈 + 主机侧慢环的两级结构，可以同时兼顾 kernel 内瞬态波动与跨步负载变化。"
+          ],
+          "experiments": [
+            "在 decode 与微调混部、prefill 与 decode 混部、多模型推理三种场景下，后台吞吐较动态计算分区基线最高提升 4.3×。",
+            "所有场景下主负载 SLO 均得到满足，未出现为提升后台吞吐而违约的情况。",
+            "微秒级检测与限流使干预发生在单个 serving step 内，而不是等到步间或 kernel 边界。"
+          ],
+          "significance": "把拥塞控制的思路搬到 GPU 显存带宽上，为 LLM 混部提供了微秒级、SLO 感知的资源调控手段。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16178",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16178.pdf",
+          "takeaway": "用片上探针加软件内存闸门做微秒级带宽闭环，混部后台吞吐提升 4.3×。",
+          "keyExperiment": "三种混部场景后台吞吐最高 4.3×，主负载 SLO 全程满足。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Tree-MSA: Eliminating Prefix Recomputation in Production-Scale Agent RL with MiniMax Sparse Attention",
+          "score": 4.7,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-11",
+          "authors": "Zihang Ma, Yudong Pan, Da Chen, Yufeng Yang, Zhi Zhang, Qingliang Zhang, Xunhao Lai, Yunan Huang",
+          "institutions": "MiniMax, 清华大学, 中国科学院大学",
+          "abstract": "在 agent 强化学习中，多轮轨迹经常从共享的交互历史分叉，而不是严格延续上一轮，训练更新因此反复重算公共前缀。把共享前缀组织成树可以消除这部分冗余，但把树展平成训练 batch 会破坏上下文并行（CP）与块稀疏注意力 kernel 所依赖的连续因果结构。作者提出 Tree-MSA，一个面向 MiniMax 稀疏注意力（MSA）长上下文模型的前缀共享训练系统；在 MSA 中，indexer 为每个 query 扫描其可见历史以挑选 TopK 的 KV 块再做主注意力。Tree-MSA 把块对齐的前缀树打包成自包含、定容量的输入，前缀复制极少，用一次前向与反向就得到逐调用 loss 与数学等价的梯度；由于分支可见性掩码在执行前即已导出，它可以在 GPU 间均衡 indexer 扫描、跨节点分层交换共享历史，并把通信与稀疏块选择重叠起来。",
+          "contributions": [
+            "把块对齐的前缀树打包为自包含定容量输入，在保持 CP 与块稀疏注意力因果结构的前提下，用单次前反向得到逐调用 loss 与等价梯度。",
+            "在执行前导出分支可见性掩码，从而把 indexer 扫描负载在 GPU 间均衡、跨节点分层交换共享历史，并与稀疏块选择重叠通信。",
+            "为 indexer kernel 预编译可复用的 tile 掩码，并把选中的块直接交给现成稀疏注意力 kernel，无需改写底层算子。"
+          ],
+          "conclusions": [
+            "agent RL 的 token 冗余主要来自分叉前缀，前缀共享在真实生产负载上可省掉 25–83% 的训练 token。",
+            "稀疏注意力模型的训练加速关键在于让“可见性”这一语义信息提前落到 kernel 与通信调度上，而非改动注意力数学。"
+          ],
+          "experiments": [
+            "在代表性 agent RL 负载上，前缀共享使训练 token 减少 25–83%。",
+            "MiniMax-M3.1 上 192K 上下文 agent RL 训练阶段加速 1.31×（单步最高 1.77×），reward 曲线与基线一致。",
+            "MiniMax-M4 最大 1M 上下文大规模后训练中，单步加速 1.4×–2.5×。"
+          ],
+          "significance": "把前缀树共享与稀疏注意力的 CP/kernel 约束对齐，是长上下文 agent RL 训练降本的关键工程解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16864",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16864.pdf",
+          "takeaway": "前缀树打包 + 预导出可见性掩码，agent RL 训练 token 省 25–83%、单步快 1.4–2.5×。",
+          "keyExperiment": "MiniMax-M4 1M 上下文单步加速 1.4–2.5×，token 减少 25–83%。",
+          "index": 5
+        },
+        {
+          "title": "CoRoll: Fast and Memory-Efficient Mixed-Version Rollout for Asynchronous RL Post-Training",
+          "score": 4.4,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-11",
+          "authors": "Zhiqiang Tan, Sijie Wang, Wenxiang Lin, Shaohuai Shi",
+          "institutions": "哈尔滨工业大学（深圳）",
+          "abstract": "强化学习后训练在“rollout 生成响应轨迹”与“用完成轨迹更新策略权重”之间交替。异步 RL 中，新策略版本到来时，旧版本的长尾轨迹仍在以不断缩小的 batch 解码；由于 LLM 推理引擎把每个 rollout 实例绑定到单一策略版本，新版本请求无法填充这些空闲 batch 槽位，现有系统只能中断未完成轨迹重建 KV 缓存，或把不同版本隔离到不同实例。但策略一致性只需在单条轨迹内成立，而非在实例内成立。作者提出 CoRoll，把多个策略版本的轨迹混批、同时保持每条轨迹绑定其原策略：其观察是相邻 RL 策略的 BF16 权重差异不足 1%，于是每个实例以最老活跃策略为稠密锚点，链式叠加稀疏 BF16 更新即可精确重建任意新版本；阶段感知 kernel 在 prefill 时原地打补丁，并把稀疏重建融进共享内存 decode GEMM 以跨版本共享锚点 tile 读取。",
+          "contributions": [
+            "提出按轨迹而非按实例保证策略一致性的混合版本 rollout，使新版本请求可以直接复用旧版本留下的空闲 batch 槽位。",
+            "利用相邻策略权重差异 <1% 的性质，用稠密锚点加链式稀疏 BF16 更新精确重建各版本，避免每版本存一份完整权重。",
+            "设计阶段感知 kernel（prefill 原地打补丁、decode 融合稀疏重建并共享锚点 tile）与版本感知调度器（收敛 straggler、live-migrate KV）。"
+          ],
+          "conclusions": [
+            "异步 RL 的长尾问题本质是“版本绑定粒度错了”，把绑定从实例下沉到轨迹即可释放大量空转算力。",
+            "RL 相邻策略权重的高度相似性是可利用的结构性冗余，可用于省显存而不损失精确性。"
+          ],
+          "experiments": [
+            "在 2B–8B 模型、8–64 块 GPU 的数学与代码负载上，吞吐较 Laminar 最高 2.90×、较 PSRL 最高 2.53×。",
+            "达到 partial rollout 的峰值 reward 所需墙钟时间少 24%。",
+            "全程不需要在轨迹中途切换策略，保持了每条轨迹的策略一致性。"
+          ],
+          "significance": "用“轨迹级版本绑定 + 稀疏权重重建”同时解决异步 RL 的吞吐与显存问题，是可落地的后训练系统工程。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16393",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16393.pdf",
+          "takeaway": "版本绑定下沉到轨迹、权重用 1% 稀疏增量重建，异步 RL 吞吐最高 2.9×。",
+          "keyExperiment": "较 Laminar/PSRL 吞吐最高 2.90×/2.53×，达标 reward 少 24% 墙钟。",
+          "index": 6
+        },
+        {
+          "title": "LoopExit: Prefill Early Exit with Cache Sharing for Looped Transformers",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-11",
+          "authors": "Jiayu Qin, Shipeng Bai, You Wu, Hong Liu, Xili Wang, Pingwei Sun, Jianchao Tan, Jiacheng Li, He Zhang, Yifan Lu, Jiaqi Zhang, Kefeng Zhang, Yuchen Xie, Xunliang Cai",
+          "institutions": "美团",
+          "abstract": "Looped Transformer 通过把同一层块迭代 R 轮来加深计算而不再增加参数，但让每个 prompt token 都跑满 R 轮会抬高首字延迟（TTFT），且逐轮保留的 KV 缓存又限制多轮并发。现有补救要么只共享 KV 而不加速 prefill，要么改写成两阶段因果 encoder-decoder，偏离了 looped 模型标准的 Prelude-Core-Coda 结构。作者提出 LoopExit：不改写三阶段骨干、不加参数，把 prefill 计算与常驻 KV 几乎减半，prefill 中途退出，而解码仍保留全部 R 轮。prefill 时只有最后 w 个 prompt token 进入剩余的 Core 轮，它们联合关注各层共享的中点 KV 与一个宽 w 的局部窗口；Coda 与 Prelude 按逆序配对，且只处理最后一个 prompt 位置、不存储 KV 缓存。",
+          "contributions": [
+            "提出 prefill 中途退出机制：仅最后 w 个 token 进入剩余 Core 轮，其余 token 只走到中点，prefill 计算与常驻 KV 近乎减半。",
+            "设计中点 KV 共享 + 宽度 w 局部窗口的联合注意力，以及 Coda 与 Prelude 逆序配对且不存 KV 的尾部处理，保持与原结构兼容。",
+            "验证该方案可对预训练 checkpoint 做低成本 retrofit，并扩展到 51B KDA、69B MLA 等大规模 looped MoE。"
+          ],
+          "conclusions": [
+            "looped 模型的冗余集中在“对每个 prompt token 都重复跑满全部轮次”上，只让尾部 token 走完全程即可保持质量。",
+            "prefill 加速与 decode 质量可以解耦：退出只发生在 prefill，解码仍用完整 R 轮，因此困惑度不降反升（更优）。"
+          ],
+          "experiments": [
+            "144M–770M 八轮稠密模型上，decode 困惑度比标准 loop 低 1.1%–1.4%，retrofit 预训练 checkpoint 仅多耗 2%–10% token。",
+            "从头训练的 51B KDA 与 69B MLA looped MoE 上，四 benchmark 均值分别比非 loop 基线高 2.78 与 1.33 分，接近标准 loop。",
+            "端到端 GPU 基准中 128K 上下文 TTFT 加速 1.92×–1.98×，decode 近乎持平，固定内存下吞吐更高。"
+          ],
+          "significance": "给 looped Transformer 找到了一条“prefill 减半、decode 不掉点”的部署友好路径，128K 长上下文 TTFT 近 2× 加速。",
+          "arxivUrl": "https://arxiv.org/abs/2612.17080",
+          "pdfUrl": "https://arxiv.org/pdf/2612.17080.pdf",
+          "takeaway": "只让尾部 w 个 token 走满 R 轮，prefill 与常驻 KV 减半，128K TTFT 快 1.92–1.98×。",
+          "keyExperiment": "128K TTFT 加速 1.92–1.98×，困惑度反降 1.1–1.4%。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Dual-Column Tensor Parallelism for MoE Inference",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Guancheng Du, Qize Yang, Yuqing Yang, Fangcheng Tang, Jie Hu",
+          "institutions": "清华大学, 北京交通大学, 北京大学",
+          "abstract": "MoE 层占大模型推理延迟的相当大比重，且被分布在多块 GPU 上。现有部署在小 batch 时用张量并行（TP）、大 batch 时用专家并行（EP），两者都在 GEMM 效率、负载均衡与通信重叠之间做取舍。作者提出 DualCol TP，一种把 up-projection 与 down-projection 都沿输出（列）维切分的张量并行布局。它保留两个投影的完整收缩维以维持 GEMM 效率，把通信放在能与计算重叠的位置，并且天然负载均衡——因为每个 rank 拿到的是同样的列切片而非不同的专家子集。在 FP4 权重与激活的 HY4 推理配置下，DualCol TP 在 decode 阶段跨各 batch size 表现稳健，MoE 层比参考 EP 实现快 1.4×、比经典 TP 快 2.0×，端到端 decode 吞吐比 EP 基线高 1.11×。",
+          "contributions": [
+            "提出双列切分布局：up 与 down 两个投影都沿输出维切，保留完整收缩维，从而不做 reduce 也能维持 GEMM 效率。",
+            "把通信放到可与计算重叠的位置，并获得天然负载均衡，避免 EP 的专家倾斜与经典 TP 的 all-reduce 关键路径。",
+            "在 FP4（HY4）权重与激活配置下验证，说明该布局与低精度推理栈可协同工作。"
+          ],
+          "conclusions": [
+            "MoE 推理不必在 TP 与 EP 之间二选一，按输出维双列切分可以同时取得 GEMM 效率、负载均衡与通信重叠。",
+            "该布局对 batch size 不敏感，适合 decode 阶段 batch 剧烈波动的在线服务。"
+          ],
+          "experiments": [
+            "HY4（FP4 权重与激活）配置下，MoE 层比参考 EP 实现快 1.4×、比经典 TP 快 2.0×。",
+            "端到端 decode 吞吐比 EP 基线高 1.11×。",
+            "跨各 batch size 的 decode 表现稳健，没有出现小 batch 退化或大 batch 倾斜。"
+          ],
+          "significance": "为 MoE 推理给出第三种并行选择：双列 TP 在低精度、变 batch 的 decode 场景里同时压住通信与负载倾斜。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16928",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16928.pdf",
+          "takeaway": "up/down 投影都按输出列切，MoE 层比 EP 快 1.4×、比经典 TP 快 2.0×。",
+          "keyExperiment": "FP4 下 MoE 层较 EP 1.4×、较 TP 2.0×，端到端吞吐 +11%。",
+          "index": 8
+        },
+        {
+          "title": "FleetRSI: Scaling Recursive Self-Improvement for LLM Serving via Agent-GPU Disaggregation",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Yifei Liu, Junbin Pan, Juntong Wu, Junyi Chen, Haiyuan Zhao, Xiaoxu Chen, Weihang Chen",
+          "institutions": "小红书, 上海交通大学, 北京大学",
+          "abstract": "递归自我改进（RSI）让 LLM agent 自动优化推理引擎的 kernel、调度器与并行拓扑，但现有 RSI 框架无法扩展：串行循环一次只推进一轮；静态绑定的并行 agent 在 LLM 决策气泡期间让 GPU 闲置；无状态的加速器池在异构服务配置之间频繁重启引擎。结果单次部署调优要拖成数天，GPU 严重欠利用，跟不上模型与负载的发布节奏。作者提出 FleetRSI，首个解耦式 RSI 系统，把 agent 探索与 GPU 执行分离，从而在 agent 并发度与 GPU 容量两个方向同时扩展：用 trunk 级宏观规划加 snapshot-pinned 局部优化的解耦，让并发 agent 朝不同方向探索而不在中途重新同步；按收益排序、负载自适应的前缀链投机验证排队候选，避免 GPU 池停摆；并把 GPU 组建模为有状态实体（裸 GPU 或常驻引擎），用亲和批处理最大化热引擎复用。",
+          "contributions": [
+            "提出 agent 探索与 GPU 执行解耦的 RSI 架构，使 agent 并发与 GPU 容量可以独立扩展，而不互相成为瓶颈。",
+            "用 trunk 级宏观规划 + snapshot-pinned 局部优化的分层解耦，以及按收益排序的前缀链投机验证，避免串行 trunk 验证拖住整个 GPU 池。",
+            "把 GPU 组建模为有状态实体并做亲和批处理，在异构配置混合请求下最大化常驻热引擎复用，减少引擎重启。"
+          ],
+          "conclusions": [
+            "自动优化 serving 引擎的瓶颈不在“agent 不够聪明”，而在反馈回路被串行化、GPU 在决策气泡期空转。",
+            "把加速器当作有状态对象而非一次性算力，是在多配置混合场景下保持高占用的关键。"
+          ],
+          "experiments": [
+            "在最多 128 个 agent、64 块 GPU 的生产推理负载上，GPU 池占用率最高维持 86%。",
+            "已验证评估吞吐扩展最高 55×，达到目标 serving 吞吐比静态绑定多 agent RSI 快 1.58×。",
+            "一小时内超越原生 SGLang 35.9%。"
+          ],
+          "significance": "把 RSI 从“串行调优脚本”升级为可横向扩展的解耦系统，为自动化的推理引擎优化提供了可扩展的架构基座。",
+          "arxivUrl": "https://arxiv.org/abs/2612.16214",
+          "pdfUrl": "https://arxiv.org/pdf/2612.16214.pdf",
+          "takeaway": "agent 探索与 GPU 执行解耦，128 agent/64 卡下 GPU 占用 86%、提速 55×。",
+          "keyExperiment": "GPU 池占用 86%，评估吞吐 55×，1 小时超 SGLang 35.9%。",
+          "index": 9
+        },
+        {
+          "title": "Refit: Model- and Workload-Driven Reconfiguration of Cross-Vendor Clusters for Cost-Efficient LLM Serving",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-11",
+          "authors": "Youhe Jiang, Ziming Mao, Jiayi Nie, Zeyu Cao, Taiyi Wang, Haoran Wu, Hanzhang Shen, Rika Antonova, Robert Mullins, Yi Xu, Binhang Yuan, Fangcheng Fu, Aakanksha Chowdhery, Adnan Aziz, Ion Stoica, Eiko Yoneki",
+          "institutions": "Meta, 香港科技大学, 上海交通大学, 斯坦福大学, 剑桥大学, 加州大学伯克利分校, Reflection AI, 伊利诺伊大学厄巴纳-香槟分校",
+          "abstract": "大模型推理正越来越多地跑在跨厂商集群上，但现有集群很少按其所服务的模型与负载来配置，即便模型部署已优化，也很难达到最佳成本效率。重配置现有跨厂商集群有两条投资路径：增减加速卡，以及升降连接既有加速卡的互连链路。作者系统刻画了这两条路径在跨厂商集群上的表现，说明各自收益如何随模型与负载变化、以及两者如何相互影响；并据此提出 Refit 框架：输入目标模型、其负载、现有跨厂商集群与投资预算，输出使推理成本效率最大的重配置方案。Refit 用统一成本模型为两条投资路径定价、模拟每个候选重配置、再用两级调度算法联合选择重配置与其模型部署，同时也为未来集群的配置提供依据。",
+          "contributions": [
+            "系统刻画跨厂商集群的两条投资路径（增减加速卡、升降互连链路），量化其收益随模型/负载的变化以及两者的相互作用。",
+            "提出 Refit 框架：以统一成本模型为两条路径定价，模拟候选重配置，用两级调度联合选择硬件重配置与模型部署。",
+            "把“既有集群该不该升级互连而非加卡”这一运维决策变成可优化的定量问题，并为新集群规划提供参考。"
+          ],
+          "conclusions": [
+            "跨厂商集群的成本效率提升空间主要不在部署算法，而在硬件配置与所服务模型/负载的匹配程度。",
+            "加卡与升级互连并非可替代的两条路，二者收益随模型与负载强耦合，必须联合决策。"
+          ],
+          "experiments": [
+            "在两个模型、三种负载、两个 NVIDIA+AMD 跨厂商集群上，较现有集群上的优化部署，成本效率平均提升 45%（最高 70%）。",
+            "较仅调整加速卡平均提升 12%（最高 38%），较仅调整互连链路平均提升 34%（最高 64%）。",
+            "统一成本模型使两条投资路径可在同一货币尺度上比较，从而支持预算约束下的联合优化。"
+          ],
+          "significance": "把“集群重配置”纳入推理成本优化的一等公民，指出互连投资在多厂商集群中常被低估。",
+          "arxivUrl": "https://arxiv.org/abs/2612.15982",
+          "pdfUrl": "https://arxiv.org/pdf/2612.15982.pdf",
+          "takeaway": "加卡与升级互连必须联合决策，重配置后成本效率平均 +45%、最高 +70%。",
+          "keyExperiment": "较优化部署 +45%（最高 70%），较仅调互连 +34%。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
