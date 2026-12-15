@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-15",
+  "title": "2026-12-15 论文精选",
+  "lede": "今日批次重回 LLM 服务系统主场：KV 精度与混合缓存成了运行期可调旋钮，投机解码从“选配置”变成在线调度，RL 权重同步改用 CXL 池做共享；同批还有按贡献跳过 MoE 专家、后训练更新的可组合性分析，以及绕过 ptxas 的开源 SASS 编译栈与多极近似的长上下文注意力。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 512
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "LightSpec: Resilient Speculative Decoding for Scalable LLM Serving via Dynamic Scheduling",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-14",
+          "authors": "Junyi Chen, Shihao Bai, Zaijun Wang, Xintong Zhao, Chenzhi Hu, Huiyang Xu, Zhou Ting, Hengsheng Lun, Ruihao Gong, Shengzhong Liu, Fan Wu, Guihai Chen",
+          "institutions": "Shanghai Jiao Tong University, SenseTime Research, China Telecom, Huazhong University of Science and Technology",
+          "abstract": "投机解码能减少目标模型的串行前向次数，但固定的投机负载会随候选接受率和在线负载变化而变成负收益；现有动态方法只在提案结构、候选配额或执行方式单一维度上调整，仍受共享配置、固定验证容量或专用流水线限制。LightSpec 提出免训练框架，把动态投机解码建模为闭环在线调度问题：运行时感知的价值模型结合实测草稿与验证开销以及批次级已提交进度的指数滑动平均，估计每提交一个 token 的耗时，避免不稳定的逐请求接受率预测；调度器先选当步验证预算再选下一步草稿配置，并用 token 级前缀存活分数把验证容量分配给更可能通过的前缀。它提前一步准备与预算相关的执行形态，避免串行化整个解码流水线。在 LightLLM 中实现，支持 MTP 模块、自回归与并行块草稿器。",
+          "contributions": [
+            "把动态投机解码形式化为闭环在线调度问题，用批次级已提交进度的 EMA 估计每 token 成本，避开逐请求接受率预测的抖动。",
+            "提出“先定预算、再填候选”的两段调度器，按草稿与验证的非对称开销分别选择验证预算和下一步草稿配置。",
+            "提前一步准备预算相关的执行形态，只在 GPU 侧做轻量候选绑定，使在线决策不串行化解码流水线；实现于 LightLLM。"
+          ],
+          "conclusions": [
+            "投机解码的收益是负载相关而非配置相关的：随负载与接受率在线调整验证预算，优于固定配置和逐设置 oracle 静态基线。",
+            "用批次级统计替代逐请求接受率预测，已足以支撑实时调度决策。"
+          ],
+          "experiments": [
+            "相较固定静态基线，请求吞吐最高提升 69%。",
+            "相较逐设置 oracle 静态基线提升 10.3%，相较动态基线 ECHO 提升 16.8%。",
+            "覆盖多种模型、负载、提案机制（MTP/自回归/并行块草稿器）与服务条件，并实现于 LightLLM。"
+          ],
+          "significance": "把投机解码从“选配置”变成“在线调度”，为高并发服务里的吞吐—延迟权衡提供了可落地的控制环。",
+          "arxivUrl": "https://arxiv.org/abs/2612.17465",
+          "pdfUrl": "https://arxiv.org/pdf/2612.17465.pdf",
+          "takeaway": "投机解码的草稿预算要按当步负载在线定：先定验证预算，再填最可能存活的候选。",
+          "keyExperiment": "吞吐较固定静态基线最高 +69%，较逐设置 oracle 静态基线 +10.3%，较动态基线 ECHO +16.8%。",
+          "index": 1
+        },
+        {
+          "title": "Downshift: Workload-Adaptive LLM Serving with Dynamic KV Precision",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-14",
+          "authors": "Tianle Zhou, Yang Zhang, Tianyu Wu, Zhuohan Wang, William Nixon, Zhaoyuan Su, Juncheng Yang",
+          "institutions": "Harvard University, University of Chicago, Snowflake AI Research, University of California San Diego",
+          "abstract": "LLM 服务引擎在 GPU 上批处理请求并缓存 KV，突发到达与不可预测的生成长度会在解码中途填满 KV cache。现有引擎在启动时就为整个引擎固定 KV 数据类型，并特化解码内核与 CUDA Graph，遇突发只能抢占运行中的请求，造成停顿；固定低精度 cache 虽能减少抢占，但轻载时就损伤输出质量，且因算术强度上升仍可能超出解码延迟限制。Downshift 主张把 KV 数据类型当作运行期可改的系统原语：嵌套 INT8 格式在一步解码内丢弃低位即可原地释放显存块，混合精度注意力内核让整个批次继续跑在同一 CUDA Graph 下；压力缓解后新页按更高精度写入，还可选用延迟校验把临时 token 对照 INT8 基准核查。在 vLLM 0.26 实现，三个硬件平台、五个模型、三种负载上，延迟 SLO 违约率相较静态 FP8 KV 降 54%、相较 BF16 KV 降 89%。",
+          "contributions": [
+            "把 KV 精度变成运行期原语：嵌套 INT8 表示可在单步解码内丢低位、原地腾出显存块，无需抢占在跑请求。",
+            "混合精度注意力内核让不同精度的请求继续共享同一 CUDA Graph，避免为变精度重捕获图。",
+            "可选延迟验证用空闲算力核对临时 token；压力下降后新 KV 页回写更高精度。"
+          ],
+          "conclusions": [
+            "突发负载下的 KV 压力是运行期现象，静态精度与抢占都不是好答案：动态降精度能在不损质量的前提下吸收突发。",
+            "精度下沉应与内存压力和解码延迟双信号联动，否则轻载时也要付精度代价。"
+          ],
+          "experiments": [
+            "RTX PRO 6000、H100、H200 三平台五种模型三种负载上，延迟 SLO 违约率较静态 FP8 KV 降 54%，较 BF16 KV 降 89%。",
+            "Qwen3-8B agentic 负载、同等主机内存预算下，SLO 违约率从 FP8 offloading 的 27% 降至 1%。",
+            "突发与轻载交替时开启延迟验证，可保持 INT8 输出一致并让 99.6% 请求满足 SLO。"
+          ],
+          "significance": "给服务引擎加了一个新旋钮：KV 精度随内存压力与延迟目标动态变化，突发不再靠抢占硬扛。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18060",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18060.pdf",
+          "takeaway": "KV 类型别在启动时定死：按内存压力与解码延迟动态降精度，突发时原地腾块不抢占。",
+          "keyExperiment": "SLO 违约率较静态 FP8 KV 降 54%、较 BF16 KV 降 89%；agentic 负载 27%→1%。",
+          "index": 2
+        },
+        {
+          "title": "Premix: Towards Optimal Caching for Hybrid LLM Serving",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-14",
+          "authors": "Yi Pan, Yibo Wu, Kan Zhu, Ziming Mao, Shu Liu, Hanfei Yu, Yiyu Liu, William X. Zheng, Ziyun Chen, Xingyang Li, Hongtao Zhang, Yichuan Wang, Yibo Peng, Kunjun Li, Baris Kasikci, Ion Stoica",
+          "institutions": "UC Berkeley, University of Washington, Harvard University, MIT, Perplexity AI",
+          "abstract": "前缀缓存对 agentic 负载至关重要，但在混合 LLM（标准注意力 + 线性或滑窗注意力）上效率很低。复用前缀需要所有层的缓存，而现有系统分别管理 KV cache 与递推状态，大量显存放着没有请求能复用的数据。联合调度二者本质更难：每个缓存对象的价值取决于还有哪些对象被缓存。Premix 用 RadixGraph 联合调度混合模型的全部缓存，刻画不同缓存之间的依赖与各自恢复代价，从而实现可证明近最优的淘汰；并进一步扩展到分层内存、请求调度与数据并行副本，把理论拉近实践。在三个混合模型与真实 agentic 负载上，吞吐较 SOTA 服务系统提升 2.8–7.1 倍，平均 TTFT 低 1.9–2.0 倍，P99 TTFT 低 2.2–3.5 倍；在缓存缺失代价上，把 vLLM 与离线最优缓存之间 59–99% 的差距闭合。",
+          "contributions": [
+            "提出 RadixGraph：显式建模 KV 与递推状态缓存间的依赖及恢复代价，使混合模型的淘汰决策可证明近最优。",
+            "把该抽象扩展到分层内存、请求调度与数据并行副本，缩小理论模型与真实系统的差距。",
+            "在三个混合模型与真实 agentic 负载上取得吞吐与首 token 延迟的双重收益。"
+          ],
+          "conclusions": [
+            "混合 LLM 的前缀缓存不能把 KV 与递推状态分开管：缓存对象的价值是组合相关的。",
+            "统一图抽象后再做淘汰、分层与调度，能把缓存缺失损失压到接近离线最优。"
+          ],
+          "experiments": [
+            "吞吐较 SOTA 服务系统提升 2.8–7.1 倍，平均 TTFT 降 1.9–2.0 倍，P99 TTFT 降 2.2–3.5 倍。",
+            "缓存缺失代价上，闭合了 vLLM 与离线最优缓存之间 59%–99% 的差距。",
+            "在三个混合注意力模型与真实 agentic 工作负载上验证。"
+          ],
+          "significance": "混合注意力模型的缓存管理需要一套统一图抽象，而不是两套各自最优的缓存。",
+          "arxivUrl": "https://arxiv.org/abs/2612.17776",
+          "pdfUrl": "https://arxiv.org/pdf/2612.17776.pdf",
+          "takeaway": "KV cache 与线性注意力递推状态要一起调度：用依赖图定义淘汰，价值取决于“还缓存了谁”。",
+          "keyExperiment": "吞吐高 2.8–7.1 倍，平均 TTFT 低 1.9–2.0 倍，缓存缺失差距闭合 59–99%。",
+          "index": 3
+        },
+        {
+          "title": "Unison: Unifying Weight Synchronization and Weight Offloading for LLM RL Post-Training via CXL Memory Pool",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-14",
+          "authors": "Xi Wang, Yizhuo Liang, Taeyoon Kim, Vinicius Petrucci, Felippe Vieira Zacarias, Myeongjae Jeon, Seo Jin Park, Dong Li",
+          "institutions": "University of California Merced, University of Southern California, UNIST, Micron Technology, POSTECH",
+          "abstract": "RL 后训练通常把 trainer 与 rollout worker 放在不同 GPU 上，每次更新后 rollout worker 都要拿到新权重。现有权重同步效率很低：传了读者不需要的字节，传了没变的权重，也传了本可避免的 offload 数据。Unison 认为权重同步应视为“权重共享”而非“权重传输”，提出统一权重池：CXL 内存池中的一份权重同时充当 trainer 的 offload 层和权重共享层。trainer 原地更新，每个 rollout worker 只读自己那份张量分片、或只读发生变化的元素，不需要建通信组或预设传输计划。在带真实 CXL 内存池的多节点 GPU 集群上，全量权重同步时限较 SOTA 权重传输系统缩短 4.0 倍（400 Gbps RDMA）与 5.2 倍（200 Gbps RDMA），稀疏同步时达到 7.8 倍与 109 倍。",
+          "contributions": [
+            "把 RL 权重同步重构为权重共享：一份 CXL 内存池权重同时服务 trainer offload 与 rollout 读取，消除重复搬运。",
+            "读者按分片或按变更元素拉取，无需通信组与预设传输计划，把同步粒度从张量细到变化元素。",
+            "在带真实 CXL 内存池的多节点 GPU 集群上验证全量与稀疏同步。"
+          ],
+          "conclusions": [
+            "RL 后训练的权重同步瓶颈在于搬了不需要的字节，共享一份 CXL 池比优化传输协议更根本。",
+            "稀疏同步的收益远大于全量同步，因为省下的是本就不存在的变更。"
+          ],
+          "experiments": [
+            "全量权重同步：400 Gbps RDMA 下比 SOTA 快 4.0 倍，200 Gbps 下快 5.2 倍。",
+            "稀疏权重同步：分别快 7.8 倍与 109 倍。",
+            "在带真实 CXL 内存池的多节点 GPU 集群上完成端到端评测。"
+          ],
+          "significance": "为 RL 后训练指出一条软硬件协同路径：用 CXL 池把“搬运权重”变成“共享权重”。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18092",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18092.pdf",
+          "takeaway": "RL 权重同步不是传输问题而是共享问题：一份 CXL 池权重，读者按分片或变更自取。",
+          "keyExperiment": "全量同步快 4.0×/5.2×，稀疏同步快 7.8×/109×（400/200 Gbps RDMA）。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "The Arithmetic of LLM Post-Training: Merging and Distillation on a Moving Recipient",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-14",
+          "authors": "Yufa Zhou, Yu Li",
+          "institutions": "Duke University, George Washington University",
+          "abstract": "后训练流水线串联 SFT、可验证奖励 RL（RLVR）与在线策略蒸馏（OPD），但沿一条轨迹学到的更新如何与沿另一条轨迹前进的模型组合，仍不清楚。作者在 0.6B–8B 的 Qwen3 上，把固定的 RLVR 或 OPD 更新从一条源谱系搬到只差随机种子的同侪谱系的连续 checkpoint 上（合并或蒸馏）。迁移后的更新可跨谱系移植，并保留教师的问题级特征，包括学会的题与丢掉的题。但直接相加强烈依赖接收者的进度：同一更新能提升早期 checkpoint，却会损害成熟 checkpoint，因为接收者已保留的自身更新抑制了进一步增益。一旦直接相加变得有害，权重平均会反超同规模同侪蒸馏，并与或超过 TIES 合并，而从更大教师蒸馏仍有竞争力。把准确率拆成教师独有与接收者独有层可解释这一转变：接收者越成熟，教师独有机会越小、接收者独有能力越大，同侪蒸馏会丢掉权重平均能保住的题。",
+          "contributions": [
+            "在同谱系与同侪谱系的 checkpoint 上系统测量 RLVR/OPD 更新的可迁移性，比较合并、同侪蒸馏与更大教师蒸馏三条路径。",
+            "发现直接相加的收益随接收者成熟度翻转，并用教师独有与接收者独有能力的分层解释该现象。",
+            "指出成熟区域内权重平均的不可替代性，为后训练流水线的组合策略给出判据。"
+          ],
+          "conclusions": [
+            "后训练更新不是可交换的“补丁”：同一更新对早期与成熟 checkpoint 的效果可能相反。",
+            "接收者成熟后，合并或同侪蒸馏会丢失能力，权重平均或更大教师蒸馏更可靠。"
+          ],
+          "experiments": [
+            "在 Qwen3 0.6B–8B 全系列、仅随机种子不同的同侪谱系上搬运 RLVR/OPD 更新。",
+            "直接相加在成熟 checkpoint 上由增益转为损害，此后权重平均超过同规模同侪蒸馏。",
+            "把准确率按教师独有/接收者独有分层，可解释收益随接收者进度的反转。"
+          ],
+          "significance": "把“后训练配方能否叠加”变成一个状态相关问题，提醒实践者合并权重前先看接收者成熟度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.17722",
+          "pdfUrl": "https://arxiv.org/pdf/2612.17722.pdf",
+          "takeaway": "RL 更新能否直接相加取决于接收者成熟度：早期有用，成熟后反而压制自身能力。",
+          "keyExperiment": "0.6B–8B Qwen3 上直接相加对成熟 checkpoint 由增益转为损害，权重平均反超同侪蒸馏。",
+          "index": 5
+        },
+        {
+          "title": "Learning to Revise When Updates Arrive Mid-Reasoning",
+          "score": 4.4,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-14",
+          "authors": "Kaiwen Zhong, Yuchen Gao, Yilun Hua",
+          "institutions": "Cornell University",
+          "abstract": "用户常在模型生成推理链中途修改请求细节。更新会使已完成的部分推理失效，要求模型辨明哪些作废、哪些仍然有效。先前工作显示这类打断与更新会显著损伤性能，即便把更新后的请求直接给模型它能解对。本文扩展评测协议做深入分析，并提出训练方法：用自动流水线合成数据，让模型在信息更新后改写失效的推理片段、同时保留有用内容；再设计强化学习奖励分别给“改写”与“保留”计分。训练后模型对中途更新的鲁棒性显著且可泛化地提升，在训练域外的新数据集上准确率提高 4.1–8.6 个百分点。",
+          "contributions": [
+            "扩展中途更新的评测协议，细化分析模型在更新后失效/保留推理上的行为。",
+            "自动化数据合成流水线：构造需要改写被更新信息作废的推理、同时保留有效内容的训练样本。",
+            "设计 RL 奖励，把“改写正确性”与“保留有用推理”分开计分。"
+          ],
+          "conclusions": [
+            "中途更新能力可以靠训练获得，并能在训练域外泛化。",
+            "分开奖励改写与保留，是避免模型“全推翻”或“全照旧”的关键。"
+          ],
+          "experiments": [
+            "训练后在新数据集上准确率提升 4.1–8.6 个百分点。",
+            "提升在训练域外数据上仍然成立，显示可泛化。",
+            "对照显示模型即使能解对更新后的原始请求，中途被打断仍会明显掉点。"
+          ],
+          "significance": "把“被打断后修正推理”当作可训练能力，而非上下文噪声。",
+          "arxivUrl": "https://arxiv.org/abs/2612.17973",
+          "pdfUrl": "https://arxiv.org/pdf/2612.17973.pdf",
+          "takeaway": "推理到一半被改需求，要练的是分别奖励“改写错的部分”和“保住对的部分”。",
+          "keyExperiment": "训练后在训练域外数据集上准确率提升 4.1–8.6 个百分点。",
+          "index": 6
+        },
+        {
+          "title": "Beyond the Gate: Contribution-Aware Expert Skipping for MoE LLMs",
+          "score": 4.6,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-14",
+          "authors": "Zeliang Zong, Kai Zhang, Xin Fang, Qi Zhao, Yuchao Xu, Lixing Shen, Bo Huang, Wenming Tan, Ye Ren, Wenqi Ren, Jilin Hu",
+          "institutions": "Hikvision Research Institute, East China Normal University, Zhejiang University",
+          "abstract": "MoE 模型因稀疏激活而高效，但存在系统性过度激活：固定 Top-K 路由给出统一计算预算，K 往往给多了，部分被选中的专家对最终输出的贡献微乎其微。现有免训练方法主要依据路由门控分数决定丢弃哪些专家，但门控分数是为负载均衡与稳定性优化的，并不反映专家对输出的真实贡献。更忠实的判据是跳过该专家引起的输出边际变化，但它看似不可求，因为依赖我们想避免计算的专家输出本身。CASE 在层输出附近做轻量局部近似来估计该边际效应，只用前向已有的量加一个轻量替代估计，得到每个已激活专家的重要性排序；额外开销约为 Full-K 专家投影 FLOPs 的 2%，并实现为融合 Triton 内核。无需训练、校准或改模型，CASE 在 10 个数学、代码与推理基准上跳过 50% 的精确专家计算，多数模型保留 99% 全模型准确率，端到端吞吐最高提升 1.5 倍。",
+          "contributions": [
+            "指出只看门控分数不足以判断专家可跳过性，改用“跳过引起的输出边际变化”作判据。",
+            "用层输出附近的轻量局部近似求解该边际量，仅用前向已有量，额外成本约 2% 专家投影 FLOPs，并实现为融合 Triton 内核。",
+            "免训练、免校准、免改模型，可直接插进现有 MoE 推理栈。"
+          ],
+          "conclusions": [
+            "MoE 的 Top-K 普遍过配，按贡献跳专家可在几乎不掉精度的情况下省掉一半专家计算。",
+            "贡献判据比路由分数更忠实：后者为负载均衡服务，不反映输出影响。"
+          ],
+          "experiments": [
+            "10 个数学、代码、推理基准上跳过 50% 的精确专家评估。",
+            "多数模型保留 99% 的全模型准确率。",
+            "端到端吞吐最高提升 1.5 倍，估算器额外开销约 2% 专家投影 FLOPs。"
+          ],
+          "significance": "给 MoE 推理提供了一个即插即用的“按贡献省算力”判据，替代不忠实的门控分数。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18209",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18209.pdf",
+          "takeaway": "MoE 的 Top-K 给多了：按跳过专家引起的输出边际变化排序，可省一半专家计算只掉 1% 精度。",
+          "keyExperiment": "10 个基准上跳过 50% 专家评估，多数模型保留 99% 准确率，吞吐最高 1.5 倍。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "OpenAssembler: Customized Machine Learning Compilation and Whole-Model Execution",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-14",
+          "authors": "Qingyang Lucas Fang",
+          "institutions": "University of California, Santa Cruz",
+          "abstract": "现代 GPU 深度学习编译器产出 PTX 中间码，把寄存器分配、指令调度与机器码生成交给 NVIDIA 闭源的 ptxas。OpenAssembler 是开源原生编译器（支持 SM80/A100）与运行时，去掉 ptxas、Triton、TorchInductor 与 cuBLAS 回退：GPU 上执行的每条指令都由它生成、调度并编码为 128 位 SM80 SASS，再拼入供体 ELF cubin 容器。没有厂商 ISA 文档，作者以黑盒恢复构建 SM80 后端：13,800 条指令记录、17,408 次位翻转变异，并用 A100 微基准测出管线延迟、HMMA 吞吐、6 个模拟器看不到的并发与数值冒险，以及位精确的张量核累加模型。其上实现 Z3 证明的 32 位常量除法、压力感知寄存器分配、形状通用 FP32 内核、FP16/BF16 GEMM 阶段对流水与 CUDA Graph 重放。",
+          "contributions": [
+            "开源端到端 SASS 编译栈：从 IR 直接生成、调度并编码 128 位 SM80 SASS，移除 ptxas、Triton、Inductor 与 cuBLAS 回退。",
+            "以黑盒 ISA 恢复（13,800 条指令记录、17,408 次位翻转变异）与 A100 微基准建立后端所需的延迟/吞吐/冒险模型，含位精确张量核累加模型。",
+            "实现 Z3 证明的常量除法、压力感知寄存器分配、形状通用 FP32 内核、FP16/BF16 GEMM 阶段对流水与 CUDA Graph 重放。"
+          ],
+          "conclusions": [
+            "闭源汇编器不是不可替代的：通过系统黑盒恢复，开源自举的 SASS 后端已能跑完整模型。",
+            "把编译栈所有权下移一层，才拿得到寄存器、指令调度与图重放级别的优化空间。"
+          ],
+          "experiments": [
+            "13,800 条指令记录 / 627 个模板、136 个模糊种子 / 17,408 次变异恢复 SM80 后端；42 个指令对测得 4、5、13 周期管线延迟。",
+            "42 条审计过的 GEMM 形状策略相对自身参考取得 1.033–2.460 倍加速，整体目标为相对 Triton/Inductor 至少 20% 加速。",
+            "CUDA Graph 重放把 causal decoder small 的 host 入队从 429 µs 降至 52 µs。"
+          ],
+          "significance": "验证了“没有厂商文档也能自建 GPU 汇编后端”，把编译栈自主权往下一层推。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18701",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18701.pdf",
+          "takeaway": "绕过闭源 ptxas：用黑盒恢复的 SM80 后端直接产出并调度 128 位 SASS，跑完整模型。",
+          "keyExperiment": "开源 SASS 后端目标较 Triton/Inductor 至少 +20%；CUDA Graph 重放把 host 入队 429 µs 压到 52 µs。",
+          "index": 8
+        },
+        {
+          "title": "Treecode Attention: Multipole Far-Field Approximations for Sub-Linear Long-Context LLM Decoding on GPUs",
+          "score": 4.6,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-14",
+          "authors": "Berenger Bramas, Clement Flint",
+          "institutions": "Inria, ICube, University of Strasbourg",
+          "abstract": "长上下文解码受显存带宽限制：每生成一个 token 都要把整份 KV cache 从显存流一遍，算术强度受 GQA 比例 G∈{4,7} 限制。稀疏 KV 方法丢弃未选 token，在预算低于 15–20% 时会损 PPL 与保真度。受 Barnes-Hut treecode 与 N 体积多极展开启发，作者提出 BIRCH-TC：免训练、100% GPU 常驻的树码注意力，用连续、查询自适应的四层评估取代硬淘汰——精确的 sink 与近期 token、精确的关键叶 P2P、基于 Stein 恒等式的 rank-r 谱四极（p=2）远场修正 M2P、以及可忽略簇上的单极（p=0）近似。协同设计包括 CSR 打包 SoA 布局、5 个 CUDA Graph 安全融合 Triton 内核（64 宽张量核 tile）与全 GPU BIRCH 构建/刷新（2.53 µs/token）。",
+          "contributions": [
+            "把多极展开引入 KV 注意力：用连续四层评估替代硬淘汰，避免稀疏丢弃带来的保真度崩塌。",
+            "针对 G 远小于 N 的表征选择与算子共设计：CSR 打包 SoA 布局、5 个 CUDA Graph 安全融合 Triton 内核与全 GPU BIRCH 构建器。",
+            "用 Stein 恒等式构造 rank-r 谱四极远场修正，并以 KL 而不只是 Top-1 校验保真度。"
+          ],
+          "conclusions": [
+            "长上下文解码的带宽墙可以靠“压缩表示”而非“丢弃 token”绕过：少量远场字节就能把 KL 降一个量级。",
+            "稀疏方法的真实风险是分布漂移，评估应看 KL 与 PPL，而不只看检索命中。"
+          ],
+          "experiments": [
+            "RTX 5090 上内核达 1760 GB/s（GDDR7 峰值 98.2%），256k 上下文较 cuDNN SDPA 快 7.37 倍，未调优 H100 NVL 上 1.93–2.00 倍。",
+            "Qwen2.5-7B(128k) 与 Llama-3.1-8B(64k/128k) 端到端加速 1.45 倍；8.4–8.6% KV 字节下 needle 检索 3/3 命中，压缩 11.6–11.9 倍。",
+            "128k Llama 上加 1.0–1.2% 远场字节约使 KL 相对硬剪枝降 14.0–25.6 倍（8.6% 预算时 KL=0.0031），并避免散文上 +1.39 的 PPL 崩塌。"
+          ],
+          "significance": "给长上下文注意力一条介于“全算”和“硬剪枝”之间的第三条路：用多极近似压缩远场。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18616",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18616.pdf",
+          "takeaway": "长上下文解码不必丢 token：用多极展开近似远场 KV，8% 字节换回 11 倍压缩与近无损 KL。",
+          "keyExperiment": "RTX 5090 内核 1760 GB/s（峰值 98.2%），256k 较 cuDNN SDPA 7.37 倍，端到端 1.45 倍。",
+          "index": 9
+        },
+        {
+          "title": "No More Engine Support Required: Turning Any PyTorch Model into Fast LLM Inference",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-14",
+          "authors": "Ting Sun, Yixuan Qiu, Yanru Li, Quzhe Huang, Miaolei Zhang, Guangrong He, Xupeng Miao, ChonLam Lao",
+          "institutions": "Wizard Intelligence Learning Lab, Shanghai University of Finance and Economics, Peking University, Tsinghua University",
+          "abstract": "高效推理对开发与部署都很重要，但现有推理引擎依赖按模型定制的实现，跟不上模型架构演进，很多模型即使有定义与权重也得不到高效推理支持。这呼唤“按需推理”：不专门为每个模型开发推理实现，也能跑高效推理。InferGen 是面向模型无关按需推理的编译器与运行时：通过分析算子语义与依赖，自动把训练用的前向计算转换为增量执行，推导状态管理语义，再把结果程序下沉到现有推理引擎（vLLM、SGLang、HuggingFace Transformers）以及独立原生运行时，无需改动原模型实现。在 9 个不同模型上，InferGen 在 30 秒内生成高效推理实现；对没有原生引擎支持的模型，吞吐较编译式全前缀执行最高提升 789.1 倍；对已被 vLLM 支持的模型，几何平均达到原生 vLLM 吞吐的 1.00 倍，且同一编译计划可迁移到 SGLang 与 Transformers。",
+          "contributions": [
+            "提出模型无关的按需推理：从训练前向自动推导增量执行与状态管理语义，无需手写推理实现。",
+            "编译器把推导出的程序下沉到 vLLM/SGLang/Transformers 及独立运行时，不改动模型定义。",
+            "在 9 个模型上证明生成时间小于 30 秒且性能追平乃至超过原生引擎。"
+          ],
+          "conclusions": [
+            "推理实现的自动化是可行的：算子语义与依赖分析足以恢复增量执行所需的全部信息。",
+            "引擎支持的缺失不必靠人工移植，编译器可在秒级补齐并达到原生吞吐水平。"
+          ],
+          "experiments": [
+            "9 个模型均在 30 秒内生成推理实现。",
+            "无原生支持的模型上，吞吐较全前缀执行最高提升 789.1 倍。",
+            "对 vLLM 已支持模型几何平均达 1.00 倍原生吞吐；同计划迁移 SGLang 时 LFM2-2.6B 达 1.09–1.18 倍，Qwen3-8B 差距在 1% 以内。"
+          ],
+          "significance": "把“新模型多久能被高效推理”从人工适配周期压到 30 秒编译，改变引擎与模型架构的追赶关系。",
+          "arxivUrl": "https://arxiv.org/abs/2612.18018",
+          "pdfUrl": "https://arxiv.org/pdf/2612.18018.pdf",
+          "takeaway": "新架构不用等引擎适配：编译器把训练前向自动转成增量执行，30 秒产出、吞吐追平原生引擎。",
+          "keyExperiment": "9 个模型 30 秒内生成实现；无原生支持者吞吐最高 789.1 倍，vLLM 支持者几何平均 1.00 倍。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
