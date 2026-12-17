@@ -1,0 +1,354 @@
+{
+  "date": "2026-12-17",
+  "title": "2026-12-17 论文精选",
+  "lede": "今日聚焦 LLM 服务与推理加速：MoE 跨节点通信与调度、KV cache 多副本共享与亲和路由成为 AI Infra 主线；算法侧自投机解码与 RL 场景下的 drafter 协同训练继续压缩推理成本；架构侧则用分层记忆与循环 Transformer 的读写机制重新定义“更深的模型”。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 331
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "aid": "2612.23026",
+          "title": "Albus: Network-Aware Expert Localization and Dynamic Balancing with Unified Scheduling for MoE Serving",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "authors": "Xuhao Lu, Kaidi Fu, Jianchao Tan, You Wu, Pingwei Sun, Yuchen Xie, Xunliang Cai",
+          "institutions": "Meituan",
+          "abstract": "MoE 模型靠稀疏激活扩大容量，但专家参数增多后必须跨节点分布，节点内高速链路与节点间慢速链路构成层次化网络，跨节点通信开销与 GPU 负载不均成为大 MoE 推理的主要瓶颈。现有负载均衡方法靠冗余专家放置缓解不均，却未把层次化网络拓扑充分纳入优化。作者提出 Albus，联合优化 MoE 推理的通信与负载均衡：用专家局部性增强与通信感知负载均衡来优化路由与冗余专家放置，再结合面向层次化网络的预测式调度与专家副本预取，组成完整的执行流水线。在 GLM-4.7 与 DeepSeek-R1 上，六个覆盖知识、推理、语言理解与真实性的基准上精度与原生推理相当；相对原生 SGLang，prefill 加速 1.71 倍，decode 吞吐提升 1.56 倍。",
+          "contributions": [
+            "把层次化网络拓扑显式纳入 MoE 负载均衡：提出专家局部性增强与通信感知负载均衡，同时优化 token 路由和冗余专家放置。",
+            "在动态放置之上加入面向层次化网络的预测式调度与专家副本预取，形成从路由到执行的完整流水线。",
+            "在 GLM-4.7 与 DeepSeek-R1 上验证精度无损，并把相对 SGLang 的 prefill 加速做到 1.71 倍、decode 吞吐 1.56 倍。"
+          ],
+          "conclusions": [
+            "跨节点 MoE 服务中，通信与负载均衡必须联合优化，单独做冗余专家复制不足以解决层次化网络下的不均衡。",
+            "把拓扑感知的调度与预取叠加到通信感知均衡之上，可在不损失模型精度的前提下显著改善推理吞吐。"
+          ],
+          "experiments": [
+            "在 GLM-4.7 与 DeepSeek-R1 上，六个覆盖知识、推理、语言理解、真实性的基准精度与原生推理相当。",
+            "相对原生 SGLang 推理，prefill 阶段加速 1.71 倍，decode 吞吐提升 1.56 倍。",
+            "调度与预取适配层次化网络，实验中与专家局部性增强和通信感知均衡协同使用。"
+          ],
+          "significance": "把“网络拓扑”变成 MoE 负载均衡的一等约束，为多节点大 MoE 推理给出通信与调度一体的工程解。",
+          "takeaway": "MoE 跨节点服务的瓶颈是通信与不均的耦合，Albus 用拓扑感知的放置+路由+预取一体优化换来 1.71x prefill / 1.56x decode。",
+          "keyExperiment": "GLM-4.7/DeepSeek-R1 上六基准精度持平，相对 SGLang 的 prefill 加速 1.71 倍、decode 吞吐 1.56 倍。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23026",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23026.pdf",
+          "date": "2026-12-16",
+          "index": 1
+        },
+        {
+          "aid": "2612.23532",
+          "title": "CoKV: Accelerating Multi-Agent Serving with KV Page Ownership",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "authors": "Zezhou Wang, Chenxingyu Zhao, Xiangyu Gao, Arvind Krishnamurthy",
+          "institutions": "University of Washington",
+          "abstract": "coding agent 是增长最快的 LLM 服务负载：每个 agent 在累积上下文上反复调用模型，大量复用 KVCache。服务实例用数据并行注意力扩吞吐，但各 DP rank 各管私有 KVCache：前缀只能从单条 PCIe 链路加载，跨 rank 加载常 cache miss 落入更慢存储层，各 rank 锁步执行时加载延迟拖住整个实例。作者提出 CoKV，让实例内所有 DP rank 协同管理 KVCache：前缀目录与页存储解耦，每个 rank 维护一致目录，每个 KV 页指定唯一 owner 跨存储层持有并加载到 GPU scale-up 域（如 NVLink）快速分发，汇聚全部 GPU 的 PCIe 带宽且共享前缀只存一份。在 8 张 B200 上服务 GLM-5.3 真实 trace，prefill 吞吐最高提升 37%，95 分位 TTFT 降低 5 倍。",
+          "contributions": [
+            "提出 KV 页所有权（page ownership）：前缀目录全局一致但每个 KV 页由单一 owner 跨内存层持有，避免重复存放与跨 rank 慢速加载。",
+            "把 KV 传输放进 GPU scale-up 域（NVLink）再分发，汇聚多卡 PCIe 带宽，从而让请求可以按算力而非 cache 亲和性调度。",
+            "在 8×B200 上服务 GLM-5.3 真实 coding agent trace，prefill 吞吐最高 +37%、p95 TTFT 降低 5 倍。"
+          ],
+          "conclusions": [
+            "coding agent 负载下，DP 私有 KVCache 的加载路径才是瓶颈，而不是算力本身。",
+            "共享前缀“只存一份 + 多卡带宽汇聚”可以让缓存命中与负载均衡不再互斥。"
+          ],
+          "experiments": [
+            "8 张 NVIDIA B200 服务 GLM-5.3，真实 coding-agent trace 上 prefill 吞吐最高提升 37%。",
+            "95 分位 TTFT 相比 SGLang HiCache 与模拟 LMCache 降低 5 倍。",
+            "对传输带宽、KVCache 占用与协同开销分别做了拆解测量。"
+          ],
+          "significance": "把 KV cache 从“每 rank 私有”改成“页级所有权共享”，直接解开了 agent 服务里缓存亲和性与算力均衡的死结。",
+          "takeaway": "KVCache 页指定唯一 owner 并在 NVLink 域内分发，让 DP 各 rank 共享前缀、节省 PCIe 带宽，p95 TTFT 降 5 倍。",
+          "keyExperiment": "8×B200 服务 GLM-5.3，prefill 吞吐 +37%，p95 TTFT 比 SGLang HiCache/LMCache 低 5 倍。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23532",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23532.pdf",
+          "date": "2026-12-16",
+          "index": 2
+        },
+        {
+          "aid": "2612.22988",
+          "title": "Episod: KV-Cache Affinity Routing for Distributed Multi-Turn LLM Serving",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "authors": "Hemanth HM",
+          "institutions": "独立研究者",
+          "abstract": "LLM 推理引擎靠缓存共享前缀的 KV 激活避免重复计算，但多个 worker 位于无状态负载均衡器之后时命中率骤降：轮询或最少连接代理独立分配每个请求，K 个 worker 下多轮请求命中持有其 KV 的副本的概率仅 1/K，8 副本集群中 87.5% 的多轮请求 cache miss，被迫重算历史 prompt。作者提出 Episod，一个 Rust 异步反向代理网关，用带权重虚拟节点的一致性哈希环把会话 ID 或共享前缀映射到持有对应 KV 状态的副本，并用健康检查熔断绕过故障 worker。在 4 worker、4096 token 共享前缀、每轮 512 token 的分析模型中，前缀缓存命中率从 25.0% 升至 98.2%，第二轮 TTFT 从 865ms 降到 104ms（-88.0%），prefill FLOPs 减少 75.9%；实测中代理仅增 1ms 延迟。",
+          "contributions": [
+            "指出无状态网关下多轮请求的 KV cache 命中率存在 1/K 的结构性上限，并量化了 8 副本时 87.5% miss 的代价。",
+            "设计 Episod：Rust 异步反向代理 + 一致性哈希（会话 ID 或前缀）实现副本亲和，并用熔断器处理成员变更。",
+            "分析模型与实际 HTTP/SSE 两端验证：命中率 25%→98.2%、第二轮 TTFT -88%、prefill FLOPs -75.9%，代理开销仅 1ms。"
+          ],
+          "conclusions": [
+            "多轮对话服务的首 token 延迟，路由层的副本亲和与模型层优化同样重要，而代理层加 1ms 就能换回几十个百分点的 TTFT。",
+            "一致性哈希 + 加权虚拟节点足以在稳定性与均衡间取得平衡，熔断机制解决了节点故障时的可用性问题。"
+          ],
+          "experiments": [
+            "4 worker、4096 token 共享前缀、512 token/轮：前缀缓存命中率 25.0% → 98.2%。",
+            "第二轮 TTFT 865ms → 104ms（-88.0%），prefill FLOPs 降低 75.9%。",
+            "实际 HTTP/SSE 引擎基准：代理引入 1ms 延迟，第二、三轮 TTFT 分别降低 47.5% 与 54.5%。"
+          ],
+          "significance": "把“请求路由”重新当作 KV cache 优化的一环：不用改模型，仅靠代理层亲和路由即可回收大量重复 prefill。",
+          "takeaway": "多副本服务的前缀缓存被无状态 LB 打散，Episod 用一致性哈希做会话亲和，TTFT 降 88%、prefill FLOPs 降 75.9%。",
+          "keyExperiment": "4 worker 分析模型中命中率 25%→98.2%、TTFT 865→104ms；实测第二轮 TTFT -47.5%。",
+          "arxivUrl": "https://arxiv.org/abs/2612.22988",
+          "pdfUrl": "https://arxiv.org/pdf/2612.22988.pdf",
+          "date": "2026-12-16",
+          "index": 3
+        },
+        {
+          "aid": "2612.23031",
+          "title": "Mixture-of-Quants: Hosting High-Precision LLMs at Low-Precision Memory Bandwidth",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "authors": "Junade Ali, Chris Hicks",
+          "institutions": "The Alan Turing Institute",
+          "abstract": "单用户 LLM 服务受内存带宽限制：每生成 token 都要读全部权重，4 bit 量化减半流量却损精度。作者发现 4 bit 模型解码步 top-2 概率差可预示 8 bit 权重是否给出不同输出，据此提出 Mixture-of-Quants：默认 4 bit 解码，仅当 top-2 margin 低于阈值时用 8 bit 重算该 token；8 bit 权重存为 4 bit 平面加 4 bit 残差，体积等同 8 bit 但多数 token 只读 4 bit。在三个 27B-31B 架构、约 30 万位置上，该 margin 预测分歧的 AUROC 为 0.93-0.95，抓住 80% 分歧且只升级 12%-16% 位置；SuperGPQA 准确率从 57.2% 升到 58.9%，与 8 bit 持平。GH200 上残差放慢速 LPDDR，带宽越低优势越大（1.38→1.70 倍）。",
+          "contributions": [
+            "发现解码步的 top-2 softmax margin 能预测“4 bit 与 8 bit 是否会给出不同 token”，AUROC 0.93-0.95，作为零训练门控。",
+            "提出嵌套存储（4 bit 平面 + 4 bit 残差）与按需升级的解码策略：体积等同 8 bit 模型，但多数 token 只读 4 bit。",
+            "在 GH200 上把少读的残差平面放到慢速 LPDDR，展示“分层带宽”收益随带宽下降单调增大（1.38→1.70 倍）。"
+          ],
+          "conclusions": [
+            "量化损失不必由全权重承担：用置信度门控只在少数位置回退高精度，可在带宽接近 4 bit 的同时守住 8 bit 的精度。",
+            "存储布局与权重放置可以配合带宽层级一起设计，扁平的 8 bit 模型做不到这种“热冷分离”的取舍。"
+          ],
+          "experiments": [
+            "三个 27B-31B 架构、约 30 万打分位置：margin 预测 4/8 bit 分歧 AUROC 0.93-0.95，抓住 80% 分歧，仅升级 12%-16% 位置。",
+            "SuperGPQA 3000 题、32K 推理预算：升级 31% token 后准确率 57.2% → 58.9%，与 8 bit 的 58.9% 持平（McNemar p=1.000）。",
+            "GH200 上 HBM3（3850 GB/s）与 Grace LPDDR（84 GB/s）分层放置：吞吐优势 1.38× 单调升至 1.70×，残差放慢速内存比均匀铺开快 3.9×。"
+          ],
+          "significance": "把“带宽瓶颈”从量化精度问题改写成可控的按需回退问题，并在真实带宽层级上验证了冷热分层放置的收益。",
+          "takeaway": "用 top-2 margin 门控按需从 4 bit 回退 8 bit，带宽近 4 bit 而精度追平 8 bit；残差平面放慢速内存再赚 1.38-1.70x。",
+          "keyExperiment": "SuperGPQA 上 57.2%→58.9% 追平 8 bit（p=1.000），GH200 分层放置吞吐 1.38→1.70×。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23031",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23031.pdf",
+          "date": "2026-12-16",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "aid": "2612.23239",
+          "title": "SoloSpec: Turning Any LLM into Its Own Diffusion Drafter",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "authors": "Pavlo Molchanov, Ali Taghibakhshi, Gongfan Fang, Yonggan Fu, Shih-Yang Liu, Jindong Jiang, Lexington Whalen, Ruisi Cai, Marianne Arriola, Pin-Jui Ku, Hao Guo, Chenhan Yu, Nicolai Oswald, Andrii Skliar, Jan Kautz",
+          "institutions": "NVIDIA",
+          "abstract": "作者证明一个冻结的自回归模型可以充当自己的投机解码 drafter：只在注意力层训练 LoRA，打开时模型一次前向就能双向起草一个块，关闭时同一套权重因果地验证该块，输出分布不变。无需独立 draft 模型、无需额外 KV cache（复用验证器的），新增参数比已发布外部 drafter 最多少 19 倍。方法含五个组件：用验证器对拒绝 token 的分布为下一块播种的预测携带；最大化期望接受长度的新训练目标；为树验证重打分的 LiteTree 学习头；有损起草（低精度/少专家/稀疏注意力）加精确验证；一次前向同时验证与起草的单趟变体。在七种目标模型与三种 GPU 上，每次验证接受 token 数是现有最快 drafter 的 1.3-2.3 倍；batch size 1 时比自回归快 3.7 倍、比 DFlash 快 1.5 倍。",
+          "contributions": [
+            "把预训练模型自身变成 drafter：只加注意力层 LoRA，开 LoRA 做双向并行起草、关 LoRA 做因果验证，无需独立模型与额外 KV cache。",
+            "提出预测携带、以期望接受长度为目标的新训练目标，以及 LiteTree 树验证重打分头，系统性拉高每个验证步的接受 token 数。",
+            "给出“有损起草 + 精确验证”与单趟（同时验证+起草）调度，把自投机推成可用的服务配方。"
+          ],
+          "conclusions": [
+            "冻结模型的注意力层 LoRA 已足以提供高质量并行草稿，独立 drafter 不再是必须。",
+            "草稿可以故意低精度/稀疏/少专家，只要验证保持精确，分布无损而吞吐仍显著提升。"
+          ],
+          "experiments": [
+            "七种目标模型（dense、MoE、hybrid、looped、diffusion 训练）× 三种 GPU：每次验证接受 token 数是现有最快 drafter 的 1.3-2.3 倍。",
+            "batch size 1 下比自回归快 3.7 倍、比 DFlash 快 1.5 倍。",
+            "新增参数比已发布外部 drafter 最多少 19 倍，且不额外占用 KV cache。"
+          ],
+          "significance": "把投机解码的“额外 drafter”成本压到接近零，凡是已有 LLM 权重就能原地提速。",
+          "takeaway": "注意力层 LoRA 让同一个冻结模型既是双向 drafter 又是因果验证器，接受长度 1.3-2.3x、bs=1 时 3.7x。",
+          "keyExperiment": "七类目标模型上每次验证接受 token 数 1.3-2.3× 于最快外部 drafter，batch size 1 下 3.7× 加速。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23239",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23239.pdf",
+          "date": "2026-12-16",
+          "index": 5
+        },
+        {
+          "aid": "2612.23918",
+          "title": "SpeCo: Unifying Draft Model Training for Speculative Decoding",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "authors": "Peixiang Tan, Shuang Li, Runping Chen, Shuai Yuan, Jihuan Li, Yiran Xiong, Hengan Zhou, Minjie Zhang, Zeyong Cai, Yunxing Chen, Beirong Zhou, Meiqing Zhang",
+          "institutions": "China Merchants Bank, Huawei",
+          "abstract": "投机解码可加速 LLM 推理与 RL 等 rollout 密集型流程，但新发布的 target 模型都要单独训练 drafter，而 RL 中策略更新会迅速让固定 drafter 失效。作者提出 SpeCo，统一支持独立预训练与随迭代策略一起的在线协同训练：独立训练用异步执行与引用式特征投递把 target 特征生成与 drafter 优化解耦；在线协同复用 rollout 响应，在旧策略前向时顺带采集 target 特征，省去冗余前向。再配合接受率引导的控制、协同权重发布与 Bubble Time（把更新塞进 rollout 空闲窗口）压低适配开销。Qwen3-8B 上 rollout 与端到端训练步在 GPU 上加速 2.80 倍与 1.50 倍，NPU 上为 2.68 倍与 1.58 倍，含全部在线适配成本；独立训练在五个数据集上接受长度与主流方法持平。",
+          "contributions": [
+            "统一独立 drafter 预训练与 RL 在线协同训练：前者以异步 producer-consumer 加引用式特征投递解耦，后者在旧策略前向中顺带采集 target 特征，零额外前向。",
+            "接受率引导的硬样本选择、自适应冻结/恢复与协同权重发布，配合 Bubble Time 把 drafter 更新填进 rollout 空闲窗口，控制适配开销。",
+            "在 GPU 与 NPU 双硬件、Qwen3-8B 上验证 rollout 2.80×/2.68×、端到端 1.50×/1.58×，且接受长度不输主流独立训练。"
+          ],
+          "conclusions": [
+            "RL 场景的 drafter 维护成本可以几乎免费地摊进已有 rollout 计算，而不是每轮重训一个模型。",
+            "把 drafter 适配当作调度问题（窗口准入、权重发布、异步）来处理，比单纯改模型更有效。"
+          ],
+          "experiments": [
+            "Qwen3-8B：rollout 加速 2.80×（GPU）与 2.68×（NPU），端到端训练步 1.50× 与 1.58×，含全部在线适配开销。",
+            "独立训练：两个硬件平台、五个数据集上接受长度与主流方法持平。",
+            "时间拆解显示单步训练延迟略降、数据等待开销减少。"
+          ],
+          "significance": "给“RL 训练中要一直维护一个新鲜 drafter”这件麻烦事提供了工程闭环，加速的是训练本身而不是只加速推理。",
+          "takeaway": "复用 rollout 计算的旧策略前向抓 target 特征、把 drafter 更新藏进空闲窗口，rollout 2.80x、训练步 1.50x。",
+          "keyExperiment": "Qwen3-8B 上 rollout 2.80×（GPU）/2.68×（NPU），端到端 1.50×/1.58×。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23918",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23918.pdf",
+          "date": "2026-12-16",
+          "index": 6
+        },
+        {
+          "aid": "2612.23217",
+          "title": "Bundle Within, Hand Off Across: Decision Ownership for LLM Kernel Optimization",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "authors": "Lin Gao, Ziqi Liu, Zhe Xiao",
+          "institutions": "Carnegie Mellon University",
+          "abstract": "LLM agent 已能写 GPU kernel，但每步优化只由单一实测加速比评判，且决策没有明确归属：自由探索型 agent 一次改动混入多种变化，难以判断哪个起效；分阶段型按预设顺序推进，跟不上转移的瓶颈。作者提出 decision ownership 原则并实现为 MEAKO：调优决策按优化方向划分，每方向一位专家负责，用各自的 profile 过滤器、playbook 与私有记忆把该方向内相关改动打包成一次编辑；搜索决策交给 LLM 路由器，每步读候选 kernel 的 profile 与谱系，从动态池中选一个并移交给针对实测瓶颈方向的专家。在 KernelBench、A100 与堵住已知漏洞的评测协议下，三级任务几何平均相对 PyTorch 加速 3.23 倍，是现有 agent 框架的 1.28-1.54 倍。",
+          "contributions": [
+            "提出 decision ownership：把 kernel 优化的“调什么”与“挑哪个候选”分开归属，避免一次编辑混入多改动导致功劳难分。",
+            "实现 MEAKO：按优化方向划分专家（自带 profile 过滤器、playbook、私有记忆），由 LLM 路由器按实测瓶颈跨方向移交候选。",
+            "在封堵已知漏洞的评测协议下拿到 3.23× PyTorch 几何平均加速，优于现有 agent 框架 1.28-1.54 倍且同成本领先。"
+          ],
+          "conclusions": [
+            "kernel 自动优化的收益更多来自搜索过程的组织（谁负责哪个瓶颈、什么时候交接），而非单次生成的代码质量。",
+            "瓶颈会随优化移动，因此需要动态路由而不是固定流程。"
+          ],
+          "experiments": [
+            "KernelBench、NVIDIA A100：全部三级任务几何平均相对 PyTorch 加速 3.23×。",
+            "相对现有 agent 框架加速比为 1.28-1.54 倍，且在等成本条件下同样领先。",
+            "评测协议显式关闭了已知漏洞（如缓存/计时作弊）。"
+          ],
+          "significance": "给“多 agent 写 kernel”确立了决策归属这一设计维度，用组织方式而非更长搜索换来稳定加速。",
+          "takeaway": "按优化方向分专家+LLM 路由按实测瓶颈移交，KernelBench 上 3.23× PyTorch，超现有 agent 框架 1.28-1.54×。",
+          "keyExperiment": "KernelBench/A100 三级任务几何平均 3.23× vs PyTorch，1.28-1.54× vs 现有 agent 框架。",
+          "arxivUrl": "https://arxiv.org/abs/2612.23217",
+          "pdfUrl": "https://arxiv.org/pdf/2612.23217.pdf",
+          "date": "2026-12-16",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "aid": "2612.24831",
+          "title": "Forgetting Is Affordable When Information Is Recoverable: Unbounded-Context Hybrid LLMs with $O(1)$ GPU Memory",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "authors": "Yingming Mao, Siyuan Feng",
+          "institutions": "Xi'an Jiaotong University, Shanghai Innovation Institute",
+          "abstract": "传统 KV cache 随上下文长度线性占用 GPU 显存。作者提出 SpillKV，面向混合循环-注意力 LLM 的四层记忆架构，原则是“当信息可找回时遗忘可以承受”：L0 保留近期 token、L1 为固定循环摘要、L2 为学到的逐字片段，使 GPU 显存与每步 cache 读取均为 O(1)；L3 把完整转录作为主机文本镜像。通过基于内部 cache 状态线索的 frozen-prefill 强化学习，模型学会区分记住了什么与已淡忘或溢出的内容：装得下就直接回答，否则检索 L3 重读片段，无需重算前缀。在 Qwen3.5-9B 与 Qwen3.6-35B-A3B 上：通用五基准均值持平；4M passkey recall 在恒定显存下达 8/9（严格 5/9），16x YaRN 仅 1/9；35B-A3B 的 LongMemEval 从 20.5 升到 45.3。",
+          "contributions": [
+            "提出四层记忆（近期 token / 固定循环摘要 / 学到的逐字片段 / 主机文本镜像），把 GPU 显存与每步 cache 读取都限定为 O(1)。",
+            "用 frozen-prefill 强化学习训练模型读取内部 cache 状态线索（是否淡忘/溢出），学会“直接答”还是“回查 L3 重读片段”而无需重算前缀。",
+            "在 9B 与 35B-A3B 上证明通用能力不掉、4M 召回与 1M 自适应查找可行，并把长程 agent 任务 LongMemEval 翻倍。"
+          ],
+          "conclusions": [
+            "长上下文的正确目标不是无限保存 KV，而是可恢复性：遗忘 + 可检索外存足以支撑百万级上下文。",
+            "混合循环-注意力模型天生具备“摘要+窗口”结构，适合承载这种分层记忆而不损失通用技能。"
+          ],
+          "experiments": [
+            "4M passkey recall：9B 在恒定 GPU 显存下 8/9（严格 5/9），16× YaRN 仅 1/9。",
+            "1M 查找容量在 1→10,000 条事实间自适应切换，命中率从 0% 到 100%。",
+            "35B-A3B 的 LongMemEval 由 20.5 提升到 45.3（KV≤768，约比 100K Full-GQA KV 小 130 倍）；五项通用基准均值与基线相当。"
+          ],
+          "significance": "给出一种不靠无限显存就能做到百万上下文的系统级方案，并证明“可检索的遗忘”不伤通用能力。",
+          "takeaway": "四层记忆把 GPU 显存压到 O(1) 并训练模型自查 cache 状态按需回查 L3，4M recall 8/9、LongMemEval 20.5→45.3。",
+          "keyExperiment": "4M passkey recall 8/9 vs YaRN 1/9，LongMemEval 提升到 45.3（KV 小约 130×）。",
+          "arxivUrl": "https://arxiv.org/abs/2612.24831",
+          "pdfUrl": "https://arxiv.org/pdf/2612.24831.pdf",
+          "date": "2026-12-16",
+          "index": 8
+        },
+        {
+          "aid": "2612.22967",
+          "title": "MIA: Runtime-Reconfigurable Access to Model Internals in LLM Inference Engines",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "authors": "Yunhua Fang, Ching-Yun Ko, Sarathkrishna Swaminathan, Tong Zhang, Pin-Yu Chen",
+          "institutions": "IBM Research, Rensselaer Polytechnic Institute",
+          "abstract": "随着 LLM 与 agent 部署扩大，运行时监控与干预愈发重要，这要求推理引擎在同一个 batched step 里处理不同请求对不同层、不同 token、不同向量的读写，同时满足延迟目标。为高吞吐文本生成优化的现有引擎做不到，近期系统则要在吞吐、写访问、模型支持或内部数据类型上做取舍。作者提出 MIA，一个原生 vLLM server 的插件，以接近原生效率捕获并引导模型内部：Scheduler 在每步前根据 batch 决定每个请求读什么、写什么，把决定变成路由条目，GPU 随后按条目重放读写 CUDA graph；Courier 在后台把图产生的数据搬离 GPU，与模型自身输出一并返回。在开环到达、请求涉及不同层、每秒 1 到 16 个请求的负载下，MIA 每生成一个输出 token 比支持逐请求隐藏态捕获的现有系统快 2.9-14.1 倍。",
+          "contributions": [
+            "把“读/写模型内部”变成可在 batched step 内按请求重配置的路由条目，无需为每类请求单独编译路径或重放 CUDA graph。",
+            "Scheduler + Courier 两段式设计：step 前决定读写计划、GPU 端用图重放执行，产物后台搬离 GPU 并与模型输出一同返回。",
+            "作为原生 vLLM 插件的实现，在每秒 1-16 个异构请求下每 token 生成速度比现有系统快 2.9-14.1 倍。"
+          ],
+          "conclusions": [
+            "监控/干预需求（可解释性、安全探针、引导生成）可以与高吞吐服务共存，前提是把内部访问做成调度而非特例路径。",
+            "把读写决策前移到 step 前的调度器，是避免牺牲吞吐或写能力的关键。"
+          ],
+          "experiments": [
+            "开环到达、每秒 1-16 个请求、每请求指定不同层：每生成一个输出 token 比支持逐请求隐藏态捕获的现有系统快 2.9-14.1 倍。",
+            "作为 vLLM 插件实现，支持读与写的内部访问，并在张量并行下扩展到更大模型。",
+            "附录给出开销拆解、kernel 融合与不同模型规模的相对 TPOT 对比。"
+          ],
+          "significance": "让“可观测/可干预”不再等于吞吐损失，为 agent 时代的安全监控打开了工程通路。",
+          "takeaway": "vLLM 插件用 step 级路由表重放 CUDA graph 做逐请求内部读写，异构请求下每 token 快 2.9-14.1×。",
+          "keyExperiment": "每秒 1-16 个异构层级读写请求下，每输出 token 比现有系统快 2.9-14.1 倍。",
+          "arxivUrl": "https://arxiv.org/abs/2612.22967",
+          "pdfUrl": "https://arxiv.org/pdf/2612.22967.pdf",
+          "date": "2026-12-16",
+          "index": 9
+        },
+        {
+          "aid": "2612.24497",
+          "title": "HelixLoop: Scaling Looped Transformers with Loop Transition Blocks",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "authors": "Muhan Xiao, Shijian Li",
+          "institutions": "Zhejiang University",
+          "abstract": "循环 Transformer 通过反复施加权重共享的堆栈扩展有效深度，但即使配合 Attention Residuals，均匀循环在几次之后收益递减，共享出口处读出突变，而已写好的块保持静态。作者提出 HelixLoop：在标准注意力核心外分离非共享的 prelude 与 coda 层，并在每次循环出口加一个轻量 Loop Transition Block；它与 Attention Residuals 一起构成读写双流，用每轮增量与轨迹摘要重新缩放已完成的块、精炼最后一块，同时保持条目可单独读取。在 140M 与 370M 预训练中超过均匀循环基线，4 轮 2k Passkey 召回保持 100%；370M 的 36 层局部变体接近最强 48 层 ARLoop-SW 的验证损失，FLOPs 降 22.6%、KV cache 降 25%、解码延迟降 14.4%。",
+          "contributions": [
+            "提出 Loop Transition Block 与非共享 prelude/coda 的分层结构：每次循环出口对已完成块做重缩放、对末块做精炼，形成读写双流。",
+            "系统对比局部与循环边界核，指出核心深度的记忆权衡：紧凑核心该用循环状态，深核心用零状态局部更新更省延迟。",
+            "在 140M/370M 预训练上超过均匀循环基线，保持 100% 四轮 2k Passkey 召回，且 36 层局部变体在 FLOPs -22.6%、KV -25%、解码 -14.4% 下逼近 48 层基线。"
+          ],
+          "conclusions": [
+            "循环 Transformer 的“收益递减”主要来自共享出口处读写不对等，而不是循环本身无效——补上逐轮过渡即可延展有效深度。",
+            "有效深度与推理开销的解耦要靠核心深度与边界核类型的选择，没有一刀切的配置。"
+          ],
+          "experiments": [
+            "140M 与 370M 预训练：相同参数量下超过均匀循环基线，四轮 2k Passkey recall 保持 100%。",
+            "370M 的 36 层局部变体验证损失接近最强 48 层 ARLoop-SW，FLOPs -22.6%、KV cache -25%、优化后解码延迟 -14.4%。",
+            "固定深度训练中对比局部核与循环核，量化核心深度-记忆的权衡。"
+          ],
+          "significance": "给循环 Transformer 的“深度复用”补上缺失的读写机制，在更低算力/显存下逼近更深的堆叠模型。",
+          "takeaway": "Loop Transition Block 在每次循环出口做读写双流更新，36 层局部变体逼近 48 层基线且 FLOPs -22.6%、KV -25%、延迟 -14.4%。",
+          "keyExperiment": "370M/36 层局部变体接近 48 层 ARLoop-SW 的验证损失，FLOPs 降 22.6%、KV cache 降 25%、解码延迟降 14.4%。",
+          "arxivUrl": "https://arxiv.org/abs/2612.24497",
+          "pdfUrl": "https://arxiv.org/pdf/2612.24497.pdf",
+          "date": "2026-12-16",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
