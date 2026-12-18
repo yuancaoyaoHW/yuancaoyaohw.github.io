@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-18",
+  "title": "2026-12-18 论文精选",
+  "lede": "今日主线是长上下文 MoE 服务的显存账本：统一 KV 池、CP 分片与 decode rank 调度从三个切面拆解 HBM 容量墙，另有通信 Roofline 与 agent 化 kernel 生成从两端补齐支撑。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 491
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "PD Next: Reconciling Prefill and Decode for High-Goodput Sparse-Attention MoE Serving",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-17",
+          "authors": "Hao Yin, Yichen Wang, Hanrui Zhang, Fangyong Jin, Junping Zhao",
+          "institutions": "Rank Computing",
+          "abstract": "长上下文多轮 agent 负载下，MoE 静态专家权重与持久 KV cache 争夺 HBM，有效 KV 容量而非 FLOPs 成为瓶颈。P/D 分离会复制专家权重、割裂 KV 池，colocation 又让 Decode 停顿。作者给出容量反转判据、闭式路由专家 Roofline 与 P/D/F 稳态模型，并据此设计 PD Next：跨所有 Attention 与 FFN GPU 的全局统一 KV 池（可选主机 DRAM 层），加上 CUDA Graph 边界的抢占式专家共享（不修改 MoE 库）。8 卡 NVLink 上 744B GLM-5.3 NVFP4 在 AgentX 较最强 cache-aware 1P1D 高 1.73 倍；1.6T DeepSeek-V4-Pro 达 5.77 倍于 DP8+EP8，精度无显著损失。",
+          "contributions": [
+            "提出容量反转定律、闭式路由专家 Roofline 与 P/D/F 稳态模型，无需重拟合即可跨 6 组负载与 SLA 设定预测瓶颈。",
+            "设计全局统一 KV 池与稀疏访问，把 Attention 与 FFN GPU 的 KV 统一编址，并可选用独占的主机 DRAM 层。",
+            "在 CUDA Graph 边界实现抢占式专家共享（tile-yielding Prefill、双 gate lookahead、双 microbatch），兼容未修改的 MoE 库。"
+          ],
+          "conclusions": [
+            "长上下文 agent 服务的主瓶颈是 KV 容量而非算力，统一 KV 池能同时化解权重与 KV、Prefill 与 Decode 的 HBM 冲突。",
+            "在 KV 受限与权重受限两类极端模型上都取得 1.7 至 5.8 倍 goodput 提升，且精度无统计显著下降。"
+          ],
+          "experiments": [
+            "8 卡 NVLink 节点、744B GLM-5.3 NVFP4（TTFT≤10s、TPOT≤20ms）：AgentX 上 1.73 倍于最强 cache-aware 1P1D，较 DP8 最高 3.63 倍。",
+            "纯 HBM 128K 稳态/冷突发扫描：1.85 倍与 1.80 倍于 cache-aware 基线，较 1P1D+HiSparse 最高 5.46 倍。",
+            "1.6T DeepSeek-V4-Pro NVFP4：TTFT≤20ms 时 5.77 倍于 DP8+EP8、1.83 倍于 Local-KV AFD；≤33ms 时 5.14 至 5.20 倍。"
+          ],
+          "significance": "把「KV 容量墙」从工程调参升级为可判定的容量反转定律，并给出一个不复制权重、不割裂 KV 池的 MoE 服务架构。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26609",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26609.pdf",
+          "index": 1,
+          "takeaway": "MoE 长上下文服务的瓶颈是 KV 容量，统一 KV 池加上 CUDA Graph 边界的专家抢占共享，在 KV 受限与权重受限两端都拿到 1.7 至 5.8 倍 goodput。",
+          "keyExperiment": "744B GLM-5.3 NVFP4 在 AgentX 上 1.73 倍于最强 cache-aware 1P1D 基线；1.6T 模型权重受限场景 5.77 倍于 DP8+EP8。"
+        },
+        {
+          "title": "CP-KV Sharding: Breaking the KV Capacity Wall in Context Parallelism for Long-Context LLM Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-17",
+          "authors": "Hao Yin, Yichen Wang, Fangyong Jin, Hanrui Zhang, Junping Zhao",
+          "institutions": "Rank Computing",
+          "abstract": "上下文并行（CP）按 rank 切分 O(S²) 的 Indexer 查询来加速 prefill，但会在全部 N_cp 个 rank 上复制持久 KV cache，造成 HBM（L1）、Host HiCache（L2）与 P→D 传输的三层冗余。既有分片缺少全局 DSA 预取与引擎内 L1/L2 折叠，Layer-split 还按整层广播 KV 池。本文提出页正交的 KV 分片：无共识块条带化（B=16）统一分片 MLA latent KV、DSA index_k 与 MTP draft 状态，不改 radix 前缀树与层号；读路径用零置换拼装与双流预取，把 AllGather 延迟藏在 NVLink 计算后。生产 GLM-5.3 部署上 HBM 容量扩 6.68 倍（TP8+CP8），256K 至 512K NIAH 的 L1 TTFT 降 2.28 至 2.43 倍。",
+          "contributions": [
+            "提出页正交的持久 KV 分片，用无共识块条带化统一处理 MLA latent KV、DSA index_k 与 MTP draft 状态，不破坏 radix 前缀树与层号。",
+            "给出 rank 正则化零置换拼装、动态 scratch 与双流 layer-ahead 预取，把 CP 内通信压到活跃前缀长度并隐藏 AllGather 延迟。",
+            "分片与层正交，因而能把 Host HiCache 按 1/N_cp 折叠、对齐分阶段 P→D 传输，并原生支持 PP 与 HiCache+MTP。"
+          ],
+          "conclusions": [
+            "CP 的 KV 复制是长上下文服务被忽视的容量税，按页条带分片能在不牺牲 prefix 复用的前提下回收 N_cp 倍 HBM 容量。",
+            "在 256K 至 512K 的冷 miss 上全面优于 Layer-split，并在多轮会话下同时抬高并发与吞吐。"
+          ],
+          "experiments": [
+            "生产 GLM-5.3 部署：TP8+CP8 下 HBM 容量扩大 6.68 倍，TP4×PP2+CP4 下 3.30 倍，CP4 下 L1+L2 名义容量翻四倍。",
+            "256K 至 512K NIAH：L1 TTFT 降低 2.28 至 2.43 倍，L2 TTFT 最高降 42.3%，所有冷 miss 均胜 Layer-split。",
+            "多轮会话：SLA 并发 3.5 倍、峰值输出吞吐 2.14 倍，热命中率 98.66%。"
+          ],
+          "significance": "把 CP 从「加速 prefill 但要复制 KV」的两难中解耦出来，是长上下文 MoE 服务显存容量层面最直接的扩容手段。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26616",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26616.pdf",
+          "index": 2,
+          "takeaway": "按页条带把 MLA/DSA/MTP 的持久 KV 切成 N_cp 份，CP 不再复制 KV：HBM 容量 6.68 倍，256K 至 512K 的 TTFT 降 2.3 倍以上。",
+          "keyExperiment": "TP8+CP8 生产部署下 HBM 容量扩大 6.68 倍，256K 至 512K NIAH 的 L1 TTFT 降低 2.28 至 2.43 倍。"
+        },
+        {
+          "title": "EvoDP: Capacity- and Prefix-Aware Decode Rank Scheduling for Disaggregated LLM Serving",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-17",
+          "authors": "Zuxi Chen, Yuhuan Zhao, Mo Zhou, Jiawei Liang, Yiting Chen, Zibo Wang, Zhibin Wang, Sheng Zhong, Chen Tian",
+          "institutions": "State Key Laboratory for Novel Software Technology, Nanjing University",
+          "abstract": "在 P/D 分离服务中，数据并行注意力把 decode 实例划为多个 rank，每个 rank 管理一块独立且有限的 KV cache。贪心的前缀亲和会把热门 rank 的内存耗尽，并把请求困在本地分配队列；只看负载均衡又会牺牲已缓存前缀、重复搬运 KV 状态。EvoDP 是一个实例内的 decode rank 调度器：在控制器侧按异步 worker 容量做准入闸门，依据局部性与多资源负载对有界候选 rank 打分，并配合跨 rank 溢出与定向队首保护。作者在 GLM-5.3、3 个 prefill 节点加 2 个 decode 节点（40 张 H200）上评估：生产 trace 回放中逻辑 KV 流量降低 45.6%，4 秒 TTFT goodput 比 token 计数均衡高 3.9%，TTFT p99 比 cache-aware 路由低 44.6%。",
+          "contributions": [
+            "把准入控制与异步 worker 真实容量绑定，避免前缀亲和路由在热门 rank 上把内存打爆后请求卡在本地队列。",
+            "用局部性与多资源负载两项指标对有界候选 rank 打分，并通过跨 rank 溢出与队首保护平衡多 rank 执行。",
+            "在 40 张 H200 的生产 trace 上同时压低 KV 搬运量、p99 尾延迟并提高内存压力下的 SLA 达成率。"
+          ],
+          "conclusions": [
+            "decode 端的调度目标应是容量安全的前缀复用，而非单纯的局部性最大化或负载均衡。",
+            "显存压力越极端，容量感知准入相对 cache-aware 路由的尾延迟优势越大。"
+          ],
+          "experiments": [
+            "生产 trace 回放：逻辑 KV 流量降低 45.6%，4 秒 TTFT goodput 提高 3.9%，TTFT p99 较 cache-aware 路由低 44.6%。",
+            "decode 内存压力下 4 秒 TTFT 达成率 92.0%，对比 token 计数均衡 84.3%、cache-aware 路由 61.5%。",
+            "同场景 TTFT p99 分别再降 44.9% 与 89.8%。"
+          ],
+          "significance": "指出 P/D 分离里 decode rank 的显存是一个会被前缀亲和打穿的有限资源，并给出可落地的准入加打分机制。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26085",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26085.pdf",
+          "index": 3,
+          "takeaway": "decode rank 调度要同时管容量与前缀：准入按 worker 真实容量把关、打分带局部性与多资源负载，40 张 H200 上 KV 流量降 45.6%、p99 降 44.6%。",
+          "keyExperiment": "生产 trace 回放中逻辑 KV 流量降低 45.6%，内存压力下 4 秒 TTFT 达成率从 61.5% 提到 92.0%。"
+        },
+        {
+          "title": "A Roofline Analysis of Communication in Distributed LLM Inference",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.PF",
+          "date": "2026-12-17",
+          "authors": "Quanfeng Lv, He Kong, Kefan Ruan, Kai Ma, Jingguo Ge, Bowei Dai",
+          "institutions": "Institute of Information Engineering, Chinese Academy of Sciences; University of Chinese Academy of Sciences; Peking University; Institute of Microelectronics, Chinese Academy of Sciences",
+          "abstract": "经典 Roofline 同时刻画计算与访存，但分布式 LLM 推理中通信约束与数据依赖会改变可达性能与局部优化的价值。本文把计算、访存与网络通信纳入统一 Roofline：从张量切分、通信模式与数据依赖推导资源需求，刻画性能上限与瓶颈迁移。结论是常规 compute-memory Roofline 会大幅高估优化空间：Llama-8B 投影层加入 collective 通信后，性能上限收紧 5.1 至 10.4 倍，实测占上限比例从 7% 至 15% 抬升到约 74%；对 Kimi-K3，模型显示先合并专家输出再传输可让接收端口上限翻倍，实测吞吐超过分开返回的理论极限；对带显式打包与布局的 MoE dispatch，证明单次访存记账下 stage barrier 至少需 3 倍带宽。GLM 与 DeepSeek 路由 trace 回放给出 5.07 与 4.56 的中位倍数。",
+          "contributions": [
+            "把计算、访存与网络通信联合建模，从张量切分、通信模式与数据依赖直接推导每类资源的强度与上限。",
+            "指出 compute-memory Roofline 系统性高估优化空间，并给出 MoE 路由与端口级瓶颈的解析判据。",
+            "证明 stage barrier 相对完全重叠至少要 3 倍带宽才能打满上限，并用量化的路由 trace 回放验证。"
+          ],
+          "conclusions": [
+            "不把 collective 通信算进 roof，就无法解释分布式推理真实的瓶颈位置与剩余优化空间。",
+            "通信拓扑层面的优化（合并传输、消除 barrier）在模型上就能预测收益，而不必逐个调 kernel。"
+          ],
+          "experiments": [
+            "Llama-8B 投影：纳入 collective 后性能上限收紧 5.1 至 10.4 倍，实测占上限比例由 7% 至 15% 升至约 74%。",
+            "Kimi-K3：先合并专家输出再传输使接收端口上限翻倍，实测吞吐超过分开返回的理论极限。",
+            "MoE dispatch 单次访存记账下 stage barrier 至少需 3 倍带宽；GLM 与 DeepSeek 路由 trace 回放中位倍数为 5.07 与 4.56。"
+          ],
+          "significance": "给分布式推理补上一张带通信项的 Roofline，把「通信墙」从经验直觉变成可计算的上限与瓶颈判据。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26201",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26201.pdf",
+          "index": 4,
+          "takeaway": "把通信写进 Roofline 后，Llama-8B 投影的上限被收紧 5.1 至 10.4 倍，占上限比例从 7% 至 15% 升到约 74%——原先的优化空间被高估了。",
+          "keyExperiment": "纳入 collective 通信后性能上限收紧 5.1 至 10.4 倍，实测占上限比例提升到约 74%，MoE dispatch 的 stage barrier 至少吃掉 3 倍带宽。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "SinkLoop: Aligned Shallow-Prefill KV Reuse for Long-Context Recurrent-Depth Language Models",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-17",
+          "authors": "Zuowei Zhang, Xiaotian Li, Siyuan Li, Te Sun, Shipeng Luo, Chenghao Sun, Hanbo Song",
+          "institutions": "University of Science and Technology of China; Zhejiang University; Harbin Institute of Technology, Shenzhen; Shanghai Jiao Tong University; University of Chinese Academy of Sciences; Beijing University of Posts and Telecommunications",
+          "abstract": "循环深度语言模型让同一 block 重复 R 次，每个前缀 token 要存 R 份 KV、prefill 算力也乘 R，长上下文服务成本被放大。直觉的补救是浅层 prefill 加廉价替代，但失效的根因是位移了 attention sink：对齐的浅层 key 让首位注意力质量流失 21 倍并溢出到邻近位置。SinkLoop 把前 4 个位置钉在全深度，其余背景 KV 通过每 head 的 pre-RoPE scale-and-shift 映射到更深循环（在 3-block Triton kernel 内完成、不物化），只对问题关注的 10% token 惰性加深。在 Ouro-1.4B/2.6B 与 Huginn-3.5B 上，去除 63% 至 68% 前缀 KV 与 prefill FLOPs，LongBench 多跳 F1 落在全深度结果的配对 95% 置信区间内。",
+          "contributions": [
+            "定位浅层替代失效的根因是 attention sink 被位移（首位注意力质量流失 21 倍），并给出钉住前 4 位置全深度的修法。",
+            "提出每 head 的 pre-RoPE scale-and-shift，在 3-block Triton kernel 内把背景 KV 映射到深层循环且不物化，并对被关注 token 惰性加深。",
+            "发现四个模型共享的 key 相对漂移 0.24 至 0.27 拷贝兼容边界，并指出 teacher-forced KL 无法预测自由生成质量。"
+          ],
+          "conclusions": [
+            "循环深度模型的 KV 压缩必须先保护 attention sink，否则压缩率越高、生成质量越崩。",
+            "浅层 prefill 加少量惰性加深即可在保持多跳精度的同时去掉三分之二的前缀成本与显存。"
+          ],
+          "experiments": [
+            "Ouro-1.4B/2.6B/2.6B-Thinking 与 Huginn-3.5B：去除 63% 至 68% 前缀 KV 与 prefill FLOPs，LongBench 多跳 F1 与全深度在配对 95% 置信区间内一致。",
+            "8K 变量追踪任务上比浅层复制高最多 22.5 个点。",
+            "单张 40GB GPU 上 8K 请求并发数是全深度推理的 4 倍。"
+          ],
+          "significance": "首次指出循环深度模型的 KV 压缩会动到 attention sink 这一结构性不变量，为这类架构的长上下文服务给出可用的压缩配方。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26528",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26528.pdf",
+          "index": 5,
+          "takeaway": "循环深度模型压缩前缀 KV 必须先钉住 attention sink；SinkLoop 去掉 63% 至 68% 的 KV 与 prefill 算力，长文本精度不掉、8K 并发提升 4 倍。",
+          "keyExperiment": "4 个模型上去除 63% 至 68% 前缀 KV，LongBench 多跳 F1 落在全深度 95% 置信区间内，单张 40GB GPU 上 8K 并发提升 4 倍。"
+        },
+        {
+          "title": "Ocyroe: Learning and Verifying Draft Trees for Long-Horizon Speculative Decoding",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-17",
+          "authors": "Hui Zeng, Xinran Wei, Wenxuan Hou, Zixiang Wei, Xuwen Xiang, Hui Li, Tianyang Zheng, Fusong Ju, Huanhuan Xia, Pengfei Yang",
+          "institutions": "Xidian University; Zhongguancun Academy; Zhongguancun Institute of Artificial Intelligence; Fudan University",
+          "abstract": "树状投机解码用并行验证分支式多 token 延续来加速自回归大模型，但在大上下文、长输出的长程生成里，草稿树被两个瓶颈拖回速度：草稿未校准，在有限树预算下丢掉本可能延续的分支；统一的 masked 验证则让延迟随上下文长度与并发度膨胀。Ocyroe 同时从训练与验证两侧下手：训练时在完整轨迹上从目标模型的软分布蒸馏草稿树模型，同时监督候选 token 选择与路径条件的分支打分，使草稿概率在长程生成中保持校准；验证时把树 attention 拆成一个无 mask 的前缀 pass 与一个带 mask 的短后缀 pass，用 log-sum-exp 合并，把树 mask 限制在紧凑的草稿树上而非整个上下文。在 Qwen3-4B/8B/14B 的推理、代码与 agent 基准（思考模式）上，Ocyroe 取得最高接受长度，最高 4.19 倍无损加速。",
+          "contributions": [
+            "用整条轨迹上的目标软分布蒸馏草稿树，联合监督候选选择与路径条件分支打分，让长程生成下的草稿概率保持校准。",
+            "把树 attention 分解为无 mask 前缀 pass 与带 mask 后缀 pass 并用 log-sum-exp 合并，使树 mask 只覆盖紧凑草稿树。",
+            "在 Qwen3-4B/8B/14B 的推理、代码与 agent 基准上取得最高接受长度，长上下文与并发服务下增益显著。"
+          ],
+          "conclusions": [
+            "长程投机解码的收益取决于草稿校准与验证结构，而非只靠更大的草稿树。",
+            "树 mask 与上下文解耦后，验证延迟不再随上下文长度膨胀，投机解码在长上下文服务里才真正可用。"
+          ],
+          "experiments": [
+            "Qwen3-4B/8B/14B 思考模式的推理、代码与 agent 基准：接受长度一致最高，较自回归解码最高 4.19 倍无损加速。",
+            "长上下文与并发服务设置下增益保持，验证延迟不随上下文长度显著膨胀。"
+          ],
+          "significance": "把「草稿校准」和「验证掩码开销」这两个长程投机解码的隐性瓶颈分别用蒸馏目标和 attention 分解解决。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26162",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26162.pdf",
+          "index": 6,
+          "takeaway": "长程投机解码卡在草稿未校准与树 mask 拖慢验证；Ocyroe 用轨迹级软蒸馏加前后缀分离验证，Qwen3 上最高 4.19 倍无损加速。",
+          "keyExperiment": "Qwen3-4B/8B/14B 上最高 4.19 倍无损加速，接受长度在所有对比方法中最高。"
+        },
+        {
+          "title": "Wenbo: Scaling Agent Reasoning via Dynamic DAG Scheduling",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.PF",
+          "date": "2026-12-17",
+          "authors": "Feiyang Chen, Junqing Yang, Wentao Zhang, Zheng Wang, Li Pan, Jianhua Li",
+          "institutions": "Shanghai Jiao Tong University; New York University",
+          "abstract": "大规模 LLM agent 服务存在资源碎片问题：现有系统为每个任务分配一整捆绑定的 GPU 与 CPU 资源。Wenbo 是以 DAG 为中心的执行系统，把 agent 推理图构建成可执行 DAG，并通过 Director、Scheduler 与 Worker 三类角色把其中的计算节点动态调度到共享的 GPU 和 CPU 上。理论分析表明潜在加速比取决于资源可用性与负载需求之间的平衡，例如在 1 张 GPU 加 1024 个 CPU 时可达到 1024 倍。作者同时提出 ARGB 基准，包含真实负载 ARGB-R 与可配置合成负载 ARGB-S。实验显示 Wenbo 在真实负载上的吞吐是当前最优方法 Flash-Searcher 的 2 至 4 倍，在合成负载上增益更大。",
+          "contributions": [
+            "把 agent 推理图编译成可执行 DAG，逐节点而非逐任务地按需申请 GPU/CPU，消除固定资源捆绑造成的碎片。",
+            "给出 Director、Scheduler、Worker 的角色划分与调度分析，量化资源可用性与负载需求之比对潜在加速的影响。",
+            "提出 ARGB 基准（真实负载 ARGB-R 与可配置合成负载 ARGB-S）用于评测 agent 执行系统。"
+          ],
+          "conclusions": [
+            "agent 服务的瓶颈常在资源配置方式而非模型本身，细粒度 DAG 调度能释放大量闲置算力。",
+            "在异构 CPU/GPU 资源池上，以 DAG 为单位的动态调度比端到端任务级调度有数量级的潜在空间。"
+          ],
+          "experiments": [
+            "真实负载 ARGB-R 上吞吐为 SOTA 方法 Flash-Searcher 的 2 至 4 倍。",
+            "合成负载 ARGB-S 上增益更大，并随任务数与 DAG 规模扩大而保持。",
+            "理论分析给出 1 GPU 加 1024 CPU 时可达 1024 倍潜在加速的算例。"
+          ],
+          "significance": "把 agent 计算当作可切分的 DAG 而非整块任务来调度，是 agent 基础设施层少见的跨异构资源思路。",
+          "arxivUrl": "https://arxiv.org/abs/2612.25224",
+          "pdfUrl": "https://arxiv.org/pdf/2612.25224.pdf",
+          "index": 7,
+          "takeaway": "agent 服务把 GPU/CPU 整捆绑分配会严重碎片化；Wenbo 按 DAG 节点动态调度，真实负载吞吐是 Flash-Searcher 的 2 至 4 倍。",
+          "keyExperiment": "真实 agent 负载 ARGB-R 上吞吐达到 Flash-Searcher 的 2 至 4 倍，合成负载增益更大。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "ExpertFetch: An Autonomous Engine for Predictive Prefetching and Deterministic Caching in LLMs",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-17",
+          "authors": "Abhishek Tyagi, Bharadwaj Veeravalli, Xuanyao Fong",
+          "institutions": "National University of Singapore",
+          "abstract": "MoE 模型靠稀疏激活压低推理计算量，但专家权重的加载仍是性能瓶颈。专家足迹小、路由模式可预测，这为在执行前把权重预取进片上 cache 提供了机会，而现有软件预取主要面向 CPU-GPU 传输，片上这一层机会被闲置。ExpertFetch 在 GPU L2 旁增设一个自主缓存单元，协同完成专家预测、预取与驻留管理：紧凑的神经预测器预测未来的专家选择，并借近存计算实现在线自适应；预取控制器约束预取流量与推理 kernel 访存之间的相互干扰；kernel 元数据确保专家权重在内核完成前保持驻留，并在完成时触发缓存空间回收。基于真实 BurstGPT 负载的 trace 驱动仿真显示，平均 TTFT、TPOT 与端到端延迟分别降低 29.4%、40.2% 与 37.5%。",
+          "contributions": [
+            "在 GPU L2 旁设计自主缓存单元，把专家预测、预取与驻留管理放进同一硬件模块，利用未被开发的片上预取机会。",
+            "用紧凑神经预测器加近存在线自适应预测下一批专家，并以预取控制器限制预取流量对推理 kernel 的干扰。",
+            "用 kernel 元数据保证专家权重驻回到内核结束，实现确定性驻留与完成时回收。"
+          ],
+          "conclusions": [
+            "MoE 专家加载的瓶颈有相当部分可由片上预取吸收，而不必只优化 CPU-GPU 传输。",
+            "硬件级驻留与回收协议能让片上预取在真实负载下稳定兑现为端到端延迟下降。"
+          ],
+          "experiments": [
+            "真实 BurstGPT 负载 trace 驱动仿真：平均 TTFT 降低 29.4%。",
+            "平均 TPOT 降低 40.2%，端到端延迟降低 37.5%。"
+          ],
+          "significance": "把 MoE 专家加载从「内存带宽问题」改写为「可预测的片上缓存问题」，给出可综合的硬件方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27039",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27039.pdf",
+          "index": 8,
+          "takeaway": "MoE 专家权重加载可用片上预取吸收：L2 旁自主缓存单元预测下一批专家并保证驻留，TTFT/TPOT/端到端延迟分别降 29.4%/40.2%/37.5%。",
+          "keyExperiment": "真实 BurstGPT trace 仿真下平均 TTFT 降 29.4%、TPOT 降 40.2%、端到端延迟降 37.5%。"
+        },
+        {
+          "title": "Not All Dot Products Are Equal: The Hidden MMA Arithmetic Design Space Drives Cross-Architecture LLM Inference Gaps",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-17",
+          "authors": "Jongyeop Kim, Chaeyeon Kim, Jeongwoo Park",
+          "institutions": "Sungkyunkwan University; Sookmyung Women’s University",
+          "abstract": "同一个 LLM、量化到同一 Microscaling（MX）浮点格式，在 NVIDIA Hopper 与 Blackwell 上会产出不同的推理结果。作者用跨架构仿真证明，OCP MX 规范中留下作实现定义的 MMA 累加微架构正是这些确定性分数差异的唯一来源：在不同物理 GPU 上仿真的 MMA 配置能产生与原生执行逐比特一致的对数概率。为此他们构建比特精确的 MMA 仿真框架，在 CUDA core 上复现商用 MMA 单元的内部累加算术，并直接接入 vLLM 推理管线，使语言与视觉语言模型都能端到端评估任意累加配置。对 FP8、MXFP4、NVFP4 的累加设计空间扫描显示，模型的等精度阈值远低于商用部署的精度水平；硬件综合表明等精度区内 Pareto 最优配置比商用配置面积低 18.6% 至 20.4%、能耗低 16.3% 至 16.7%。",
+          "contributions": [
+            "证明 MX 格式下 MMA 累加微架构是跨 GPU 推理分数差异的唯一来源，仿真可逐比特复现原生对数概率。",
+            "构建比特精确 MMA 仿真框架并接入 vLLM，支持对语言与视觉语言模型端到端扫描任意累加配置。",
+            "给出等精度阈值远低于商用精度、Pareto 最优配置面积低 18.6% 至 20.4%、能耗低 16.3% 至 16.7% 的设计目标。"
+          ],
+          "conclusions": [
+            "低精度推理结果跨 GPU 平台不可复现，除非在 OCP MX 规范中规定 MMA 累加语义。",
+            "商用累加精度存在明显过度设计，规范与硬件都有下调空间。"
+          ],
+          "experiments": [
+            "仿真 MMA 配置在 Hopper/Blackwell 上产生与原生执行逐比特一致的对数概率，覆盖全部评测 LLM 基准。",
+            "FP8、MXFP4、NVFP4 累加设计空间扫描：等精度阈值远低于商用部署精度。",
+            "硬件综合：等精度区内 Pareto 最优配置面积降低 18.6% 至 20.4%，能耗降低 16.3% 至 16.7%。"
+          ],
+          "significance": "把「同模型不同卡结果不同」这一合规与可复现性痛点，追到规范留白并给出可执行的硬件设计点。",
+          "arxivUrl": "https://arxiv.org/abs/2612.26952",
+          "pdfUrl": "https://arxiv.org/pdf/2612.26952.pdf",
+          "index": 9,
+          "takeaway": "MX 低精度推理跨 GPU 结果不一致，唯一根因是实现定义的 MMA 累加微架构；规范里写明它，既保可复现又能省 18% 至 20% 面积。",
+          "keyExperiment": "仿真配置逐比特复现原生对数概率；等精度区 Pareto 最优配置面积低 18.6% 至 20.4%、能耗低 16.3% 至 16.7%。"
+        },
+        {
+          "title": "Auto-KForge: Agentic Kernel Generation for Heterogeneous AI Accelerators",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-17",
+          "authors": "Ankita Nayak, Burak Bartan, Taras Sereda, Natalie Serrino",
+          "institutions": "Gimlet Labs",
+          "abstract": "异构部署要求同一个算子在混合后端的每款加速器上都有高性能 kernel，而新架构总是先于手写算子库到来。让新架构变快的技巧稀疏存在于模型权重中、也散落在厂商文档里，编码模型面对陌生目标只能越过正确性门槛，却离硬件极限很远；报告的加速比既不说明还剩多少差距，更不说明 kernel 是否可部署。Auto-KForge 是自主编码 agent 驱动的生产级 kernel 生成系统：agent 配一个远程验证 worker，在真机上编译、验证并计时每个候选，记录每次尝试以供后续分析；一条从硬件文档蒸馏出的技能合成流水线让同一套系统适配各后端。系统用三个目标区分「基准通过」与「可部署 kernel」：能力以对建模 speed-of-light 的达成度衡量，而非对强度未知基线的加速比；正确性以目标数值契约为准而非宽松容差；覆盖度按已部署 shape 分布优化。",
+          "contributions": [
+            "把编码 agent 与远程验证 worker 组成闭环：真机编译、验证、计时并记录每次尝试，使搜索可分析可迭代。",
+            "用从硬件文档蒸馏的技能合成流水线，把同一套生成系统迁移到不同后端加速器。",
+            "以 speed-of-light 达成度、数值契约与 shape 分布覆盖度三个目标，区分基准通过的可部署 kernel。"
+          ],
+          "conclusions": [
+            "kernel 生成的可信指标应是相对建模上限的达成度与数值契约，而非相对未知基线的加速比。",
+            "agent 加真机验证闭环已能在新加速器上产出可部署而非仅可运行的 kernel。"
+          ],
+          "experiments": [
+            "NVIDIA Blackwell 上的融合 attention kernel 达到调优 Triton 参考的约 3 倍。",
+            "AMD MI350X 上用 HIP 实现的 PagedAttention kernel 把端到端 prefill 吞吐提升 35%。",
+            "结果覆盖两个加速器家族，并记录每次尝试以分析通用经验。"
+          ],
+          "significance": "为「新硬件先于算子库」的常态给出 agent 流水线解，并把 kernel 生成的评价标准从加速比改成可部署性。",
+          "arxivUrl": "https://arxiv.org/abs/2612.25255",
+          "pdfUrl": "https://arxiv.org/pdf/2612.25255.pdf",
+          "index": 10,
+          "takeaway": "Auto-KForge 用编码 agent 加真机验证 worker 为新加速器造 kernel：Blackwell 融合 attention 达 Triton 参考约 3 倍，MI350X 的 HIP PagedAttention 让 prefill 吞吐涨 35%。",
+          "keyExperiment": "Blackwell 融合 attention 约 3 倍于调优 Triton 参考；AMD MI350X 的 HIP PagedAttention 使端到端 prefill 吞吐提升 35%。"
+        }
+      ]
+    }
+  ]
+}
