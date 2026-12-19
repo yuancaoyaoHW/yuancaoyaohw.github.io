@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-19",
+  "title": "2026-12-19 论文精选",
+  "lede": "今日十篇几乎都围绕 MoE 的通信与调度下刀：隐藏 all-reduce、解耦 GPU 发起式 RDMA、按去噪阶段收敛专家集合、按协方差均衡专家并行；另有 prefix cache 抖动的稳定性边界与两条 CPU-GPU 逐位一致的异构推理路线。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 606
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Hiding the MoE All-Reduce Behind the CPU Experts: Early Reduction for Multi-GPU Tensor-Parallel Hybrid Inference",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Siju Samuel",
+          "institutions": "Intel Corporation",
+          "abstract": "混合 CPU–GPU 推理把放不进显存的 MoE 专家放到主机 CPU 上算，但在张量并行下，每张 GPU 必须先把 CPU 专家输出并入自己的局部和才能 all-reduce，于是 all-reduce 要等最慢的 CPU。作者提出 early reduction：与 CPU 计算并行地先对 GPU 局部和做 all-reduce，再由主机把 CPU 输出和完成标志字写进每张 GPU 显存，GPU 等待后相加；解码步仍录进单个设备图，并用自适应开关在批量大时退回原顺序。在 SGLang 配 4 张 Intel Arc Pro B60 上跑 Qwen3-235B-A22B FP8（每层 128 个专家中 40 个在 GPU），batch=1 时单 token 时间缩短 3.6%，收回 all-reduce 成本的 92%；微基准每 MoE 层省 7.4–15.1 µs。",
+          "contributions": [
+            "提出 early reduction 重排：先把 GPU 局部和 all-reduce 掉、与 CPU 专家计算重叠，再让主机写回并相加，不改变该层的数学函数",
+            "主机写 CPU 输出 + 完成标志字到各 GPU 显存、GPU 端等待相加，解码步仍录为单个 device graph，兼容图回放",
+            "自适应开关按批量选择早归约或原顺序，保留大批量下的既有行为与语义"
+          ],
+          "conclusions": [
+            "小批量解码下收益稳定（batch=1 为 3.6%，中位 inter-token 时延降 5.3%），精度不受影响",
+            "收益随批量增大而收窄，且 p99 时延反而略增，大规模下需靠自适应开关回退"
+          ],
+          "experiments": [
+            "Qwen3-235B-A22B FP8、4×Arc Pro B60、SGLang：batch=1 时 TPOT 缩短 3.6%（四轮均衡），收回 all-reduce 成本的 92%",
+            "batch=2/4 分别缩短 2.5% 和 1.5%；0.5 请求/秒下中位 inter-token 降 5.3%，但 p99 中位 +3.8%",
+            "微基准 2–6 卡每 MoE 层省 7.4–15.1 µs，改广播 CPU 输出则无收益；Qwen3-30B-A3B 模拟切分省 4.3%/5.9%"
+          ],
+          "significance": "在混合 CPU–GPU 推理里把主机从 all-reduce 关键路径上摘掉的一种几乎零侵入通信重排。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28329",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28329.pdf",
+          "index": 1,
+          "takeaway": "先 all-reduce GPU 局部和、再让主机写回 CPU 专家输出，可去掉解码路径上等 CPU 的串行等待。",
+          "keyExperiment": "4 卡 Arc Pro B60 上 Qwen3-235B-A22B FP8 batch=1 单 token 时间 -3.6%，收回 MoE all-reduce 成本的 92%。"
+        },
+        {
+          "title": "DIC: Decoupling GPU-Initiated Communication from RNIC Control Interfaces",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-18",
+          "authors": "Yi Liu, Shukun Li, Zhongliang Zhou, Tian Pan, Lin Li, Zefeng Wang, Yitao Tan, Shengbing Yang, Yanjie Lei, Anran Zhai, Pinquan He, Yunlong Jia, Zhengli Kang, Yihua Meng, Hao Wang, Ziyang Yang, Xi Sheng, Lixin Niu, Mao Miao, Yongzhan He, Hai Du, Peilong Wang, Zhenyu Hou, Dou Shen",
+          "institutions": "Baidu, Beijing University of Posts and Telecommunications, Yoroo Tech, Zhuhai Xingyun Zhilian Technology",
+          "abstract": "MoE 推理里 GPU kernel 要到运行时才知道每次传输的目的地和长度。现有两条路径：用 host 代理线程构造 WQE，或让 GPU 线程直接构造——后者会把 RNIC 专属的内存注册键与 WQE 格式硬编进 GPU 代码。DIC 把 GPU 发起的通信与 RNIC 控制接口解耦：发起方在自己显存发布 64 字节的通信卸载请求描述符 CORD，网卡内执行器把 CORD 翻译成 1–2 个 WQE 交给既有 RDMA 引擎。作者在 400 Gb/s FPGA RNIC 上实现并扩到 16 张 H20：同节点双卡各用自己网卡时，4 字节 put+signal 平均往返 20.3 µs（IBGDA 厂商移植版 26.4 µs）；EP8/EP16 下 combine 时延接近 IBGDA 低时延模式，8–32 token/rank 时 dispatch 低 5–10%。",
+          "contributions": [
+            "用 64 字节 CORD 描述符把「GPU 要传什么」与「RNIC 怎么控制」解耦，GPU 侧不再内嵌 WQE 与内存键细节",
+            "NIC 内执行器把 CORD 翻译成 1–2 个 WQE 复用现有 RDMA 引擎，以主机发送队列托管 WQE 缓存并以紧凑元数据跟踪完成",
+            "在 400 Gb/s FPGA RNIC 上实现并扩展到 16 GPU，常规路径免去每请求的 host 代理线程"
+          ],
+          "conclusions": [
+            "小消息往返时延优于厂商 IBGDA 移植，MoE 的 dispatch/combine 通信模式与 IBGDA 相当",
+            "大消息（128 token/rank）下比 IBGDA 略慢，仍有 6.7–12.7% 差距"
+          ],
+          "experiments": [
+            "同节点双卡各自 RNIC：4 字节 put+signal 平均往返 20.3 µs（DIC）vs 26.4 µs（IBGDA 厂商移植）",
+            "NVLink 关闭时，DeepEP 低时延模式下 EP8/EP16 的 combine 时延与 IBGDA 接近",
+            "8–32 token/rank 时 dispatch 时延低 5–10%；128 token/rank 时 EP8 高 12.7%、EP16 高 6.7%"
+          ],
+          "significance": "给 GPU 发起式 RDMA 通信提供了一层可移植的硬件抽象，摆脱 GPU 代码与网卡 WQE 格式的耦合。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28874",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28874.pdf",
+          "index": 2,
+          "takeaway": "64 字节 CORD 描述符替代 GPU 内嵌 WQE 构造，让 GPU 发起式 RDMA 不再绑定某家 RNIC 的控制接口。",
+          "keyExperiment": "FPGA RNIC 上 4 字节 put+signal 往返 20.3 µs（IBGDA 26.4 µs），EP8/16 的 dispatch 时延低 5–10%。"
+        },
+        {
+          "title": "Prefix-Cache Thrashing: Stability Limits and Admission Control in LLM Agent Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Akshat Valse, Mahdi Samani, Ali Jannesari",
+          "institutions": "Iowa State University",
+          "abstract": "多轮 LLM agent 每轮都重发不断增长的上下文，靠 GPU prefix cache 跳过多余 prefill；一旦负载超过引擎的 all-miss 吞吐，稳态服务就要求很高的 KV 命中率。作者在 SGLang 与 vLLM 的 FCFS 调度下实测：把 200 个会话压进 1 分钟会触发持续性 KV-cache thrashing（7B/8B 30/30 次、48GB A40 上 8/8），中位会话时延放大 20.8–35.4×，未命中 prefill token 膨胀 9.5–25.9×；摊到 10/30 分钟仍会让 A100/A40 吞吐塌陷。FCFS/LRU 排队模型证明稳定阈值恰为 all-miss 容量（与命中代价无关），实测恢复边界在 all-miss 速率的 1.0055×；限制并发会话数的无损排队或丢弃可彻底避免 thrashing。",
+          "contributions": [
+            "揭示并量化 prefix cache 的 thrashing 失效模式：超载后命中率崩落且持久不复原，时延放大 20× 以上",
+            "在 FCFS/LRU 排队模型里证明稳定阈值等于 all-miss 容量、与命中代价无关，并定位实测恢复边界",
+            "给出准入控制方案（无损排队 / 丢弃 / 过载中途暂停上限）并在多卡 TP 与多副本路由下验证有效"
+          ],
+          "conclusions": [
+            "仅在超载后靠调度或重路由无法救回命中率，必须在会话准入层面设上限",
+            "负载感知的逃逸路由会把 surge 级联到全部副本，反而放大整体塌陷"
+          ],
+          "experiments": [
+            "200 会话 1 分钟 surge：7B/8B 30/30 次运行出现持续 thrashing，中位时延 ×20.8–35.4，未命中 prefill ×9.5–25.9",
+            "并发上限的无损排队 30/30 次运行避免 thrashing；过载中途暂停上限在 A100/A40 与 4/4 次 TP4 32B 运行恢复命中",
+            "4 个 A100 副本上负载感知逃逸路由把 400 会话 surge 级联到 4 副本（3/3），中位时延 ×13.7、未命中 prefill ×7.8"
+          ],
+          "significance": "把 prefix cache 的命中率从「调参问题」变成可证明的容量稳定性问题，为 agent 服务给出准入控制依据。",
+          "arxivUrl": "https://arxiv.org/abs/2612.29390",
+          "pdfUrl": "https://arxiv.org/pdf/2612.29390.pdf",
+          "index": 3,
+          "takeaway": "prefix cache 的稳定阈值就是 all-miss 吞吐，超载前必须限制并发会话数，否则命中率会崩掉且不自愈。",
+          "keyExperiment": "200 会话 surge 使 SGLang/vLLM 中位时延放大 20.8–35.4×，并发上限的无损排队在 30/30 次运行中避免了塌陷。"
+        },
+        {
+          "title": "NuXS: Efficient Execution of Adaptive-Compute MoEs",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Philipp Guevorguian, Armen Aghajanyan, Akshat Shrivastava",
+          "institutions": "Perceptron, Inc.",
+          "abstract": "标准 top-K 路由给每个 token 分配 K 个专家，但按输入分配算力的自适应路由更受青睐；然而自适应路由省下的 FLOP 更难兑现为墙钟收益，现有 MoE 系统仍为每个路由槽位调度工作，哪怕 token 选中的是零输出的 null 专家。作者提出：null-cycling 每层只加一行路由器权重就把预训练 MoE 转成自适应计算；null-aware 训练/推理 kernel 只处理真实路由同时保持静态形状以兼容 CUDA Graph 回放；null-aware 专家并行只按真实路由均衡并把 null 分配排除出通信。相对全真实 top-K，50% null 分配使训练（32K token）MoE 层时延降 35.2%，服务 16 token 以上时 FP8 降 34.1–39.6%、BF16 降 39.3–43.6%（FLOP 理想值 43.6%）。",
+          "contributions": [
+            "null-cycling：每层仅新增一行路由器权重，把预训练 MoE 就地改造成可丢弃算力的自适应计算模型",
+            "null-aware 训练与推理 kernel：跳过 null 路由但仍保持静态张量形状，从而兼容 CUDA Graph 回放",
+            "null-aware 专家并行：仅在真实路由上做跨卡负载均衡，null 分配不进入通信"
+          ],
+          "conclusions": [
+            "自适应路由的 FLOP 节省在序列长度 ≥4K 时可兑现到 87–95% 的墙钟收益",
+            "继续训练阶段 null 行需要校准，零初始化会显著劣化 loss"
+          ],
+          "experiments": [
+            "50% null 分配：训练 32K token 时 MoE 层时延 -35.2%；服务 16+ token 时 FP8 -34.1–39.6%、BF16 -39.3–43.6%（FLOP 理想 43.6%）",
+            "≥4K 序列上，FP8 71 种层形状（10 个公开模型）达理想节省中位 87–90%，BF16 73 种（12 模型）达 91–95%",
+            "35B MoE、75% null 目标继续训练 1000 步后 NTP loss 0.49（零初始化 null 行 0.90）；50% 目标下与 top-8 训练相当（0.46）且真实路由减半"
+          ],
+          "significance": "把「自适应计算省 FLOP 但不省时间」的落地难题，用 null 专家 + 形状稳定的 kernel/EP 打通。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27681",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27681.pdf",
+          "index": 4,
+          "takeaway": "null 专家要同时从 kernel 调度和专家并行通信里剔除，否则自适应路由省下的 FLOP 兑现不到墙钟。",
+          "keyExperiment": "50% null 分配下服务时 FP8 层时延降 34.1–39.6%，≥4K 序列达到 FLOP 理想节省的 87–95%。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "IsoExec: Eliminating Training-Inference Mismatch in LLM Reinforcement Learning Systems",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Alexander Jiang, Han-Ju Chen, Jia-Wei Jiang, Charlie Ruan, Shushi Hong, Sumanth Hegde, Eric Tang, Philipp Moritz, Lingxiao Ma, Tianqi Chen, Ion Stoica",
+          "institutions": "UC Berkeley, Texas A&M University, University of Washington, Carnegie Mellon University, Anyscale, Tile-AI",
+          "abstract": "在 LLM 的强化学习系统里，trainer 与推理引擎即使权重、前缀和打分设置完全相同，算出的 token log-prob 也可能不同。作者提出 IsoExec：把模型的数值要求显式表达成调度约束——模型被划分为若干 region，每个 region 用契约规定数据类型，并要求其输出对 batching、sharding 等执行选择逐位不变；只要计算调度满足契约，任何执行都保持每个输出位一致。IsoExec 为目标硬件与负载挑选高效调度，把放置、流水线这类与数值无关的选择留给各运行时决定。它实现为模型库、训练与推理共享一份经校验的调度，并接入 SkyRL、veRL、Slime；在 Qwen3.5、Qwen3.8、DeepSeek-V4.1-Flash、GLM-5.3-Flash 上实现零 mismatch，吞吐与原生实现相当。",
+          "contributions": [
+            "把「训练与推理数值一致」转写为模型侧的调度约束（region + 契约），任意满足契约的调度都逐位保持输出",
+            "实现为共享调度库，训练与推理引擎复用同一份经校验的调度，其余放置/流水线决策仍由各运行时自由度保留",
+            "接入 SkyRL、veRL、Slime 三个 RL 框架，在 4 个模型上验证零 mismatch 且吞吐不掉"
+          ],
+          "conclusions": [
+            "零 mismatch 可以在不牺牲吞吐的前提下取得，无需退回单一批量/单一 kernel 路径",
+            "同一份数值调度还能跨硬件代际（Hopper→Blackwell）给出逐位相同的 BF16 log-prob"
+          ],
+          "experiments": [
+            "Qwen3.5、Qwen3.8、DeepSeek-V4.1-Flash、GLM-5.3-Flash：训练/推理 mismatch 降为 0，端到端吞吐与原生实现相当",
+            "BF16 模型在 NVIDIA Hopper 与 Blackwell 上共享同一数值调度时 log-prob 逐位一致",
+            "已集成到 SkyRL、veRL、Slime 三个主流 RL 框架"
+          ],
+          "significance": "给 RL 训练里长期被当作「随机噪声」的 train-inference 数值不一致，提供了可验证、可组合的系统性解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27534",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27534.pdf",
+          "index": 5,
+          "takeaway": "把数值要求写成调度契约（region-wise contract），让任意 batching/sharding 下训练与推理的 log-prob 逐位一致。",
+          "keyExperiment": "在 4 个模型上实现零 mismatch 且吞吐持平，BF16 log-prob 跨 Hopper/Blackwell 逐位相同。"
+        },
+        {
+          "title": "Phase-MoE: A Co-Design to Bound the Expert Explosion in Block Diffusion Language Models",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Van-Hoan Trinh, Vincent Pauline, Stefan Bauer",
+          "institutions": "Technical University of Munich, Helmholtz AI, Munich Center for Machine Learning",
+          "abstract": "块扩散语言模型（BDLM）以块为单位自回归生成、块内用双向注意力并行去噪，常用 MoE 扩容；但块内每个 token 各自路由，合起来几乎能激活整个专家池——即「专家爆炸」，把专家权重从 HBM 搬进片上 SRAM，使解码变成访存瓶颈，连续 batching 下请求内容与去噪阶段不同，权重复用更差。作者用块的去噪阶段（mask token 数）协调路由与请求调度：训练时 Phase-Constrained MoE 按阶段限制路由器可用专家（计算密集的 prefill 阶段不限制）；推理时 Phase Scheduler 把处于相近去噪阶段的请求聚成一组，让跨请求 token 复用同一批专家权重。Phase-MoE (Top-128) 保持生成质量，同时把不同专家激活数减少 44.9%、MoE kernel 时延降 31.8%、端到端吞吐比无约束 FCFS 高 7.3%。",
+          "contributions": [
+            "指出块扩散 LM 的「专家爆炸」现象：单请求只用少量专家，但同批请求合起来几乎激活整层路由专家",
+            "训练侧 Phase-Constrained MoE 按去噪阶段约束路由，推理侧 Phase Scheduler 按阶段聚合请求以复用专家权重",
+            "在连续 batching 下给出 Top-128/Top-96 两档配置，量化质量与吞吐的取舍"
+          ],
+          "conclusions": [
+            "用去噪阶段做路由与调度的共同坐标，能把原本随机的专家集合收敛到可复用的小集合",
+            "更紧的专家池（Top-96）带来更大吞吐收益，但需接受进一步的质量约束"
+          ],
+          "experiments": [
+            "Phase-MoE (Top-128)：不同专家激活数 -44.9%，MoE kernel 时延 -31.8%，端到端吞吐 +7.3%（vs 无约束 FCFS）/ +12.8%（vs 匹配 checkpoint FCFS）",
+            "Top-96：激活数 -56.2%、kernel 时延 -38.5%、吞吐 +8.3%（对匹配 FCFS +13.3%）",
+            "生成质量在推荐配置下保持"
+          ],
+          "significance": "把扩散 LM 的 MoE 路由与 serving 调度绑到同一个「去噪阶段」上，直接缓解 HBM→SRAM 的专家权重搬运瓶颈。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27657",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27657.pdf",
+          "index": 6,
+          "takeaway": "按 mask 数量（去噪阶段）同时约束路由与请求分组，让块扩散 LM 的 MoE 专家激活集合可预测、可复用。",
+          "keyExperiment": "Top-128 配置下专家激活数 -44.9%、MoE kernel 时延 -31.8%、吞吐 +7.3%。"
+        },
+        {
+          "title": "Tracking Evolving Subspaces: Online Low-Rank Recurrent State Compression for Hybrid LLMs",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-18",
+          "authors": "Byeongho Yu, Juncheol Shin, Eunhyeok Park",
+          "institutions": "POSTECH",
+          "abstract": "混合 LLM 用循环层替换多数注意力层来压缩 KV cache，但这些固定大小的循环状态仍占大量内存，且解码时反复读写带来可观访存流量，batch 越大越明显。作者发现：循环状态在单个时间步上是低秩的，但其主子空间会随时间漂移，因此固定基或定期刷新的压缩基精度不足。ReBasis 是一个免训练方法，只用压缩后的状态因子在每个 token 上跟踪演化中的子空间：利用循环更新中逐标量衰减与 rank-one 结构，整个计算被限制在至多 r+1 个方向内，先在截断前算出当前 token 的输出，再恢复秩 r，全程不必重建完整状态。在 5 个混合 LLM、6 个基准上，ReBasis 把循环状态内存减少 4×–6.2× 同时基本保持精度，长推理任务上明显优于既有方法；融合 GPU 实现使状态 kernel 提速最高 5.7×、解码步最高 2.44×。",
+          "contributions": [
+            "发现循环状态虽逐步低秩但主子空间会漂移，解释了固定/周期刷新压缩基精度下降的原因",
+            "提出免训练的在线子空间跟踪：利用标量衰减与 rank-one 更新把每步计算限制在 r+1 个方向，先算输出再截断恢复秩 r",
+            "给出融合 GPU 实现，把状态读写与截断融合进解码 kernel"
+          ],
+          "conclusions": [
+            "无需重建完整状态的在线压缩即可把循环状态压到 4×–6.2×，长推理任务上优势更明显",
+            "压缩带来的 kernel 融合同时给出可观解码加速"
+          ],
+          "experiments": [
+            "5 个混合 LLM、6 个基准：循环状态内存 -4× 至 -6.2×，精度基本保持",
+            "长推理任务上既有压缩方法显著退化，ReBasis 保持稳定",
+            "融合 GPU 实现：状态 kernel 最高 5.7×，解码步最高 2.44×"
+          ],
+          "significance": "为混合架构的第二代 KV（循环状态）提供了在线的、免训练的压缩与访存优化路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27979",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27979.pdf",
+          "index": 7,
+          "takeaway": "循环状态的低秩子空间会漂移，按 token 用 r+1 方向在线重定基即可 4–6.2× 压内存且不动精度。",
+          "keyExperiment": "5 个混合 LLM 上状态内存 -4×–6.2×，融合 kernel 提速最高 5.7×、解码步 2.44×。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Cov-EPLB: Covariance-Aware Expert Parallel Load Balancing",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Ziqi Yin, Bowen Wan, Jiachen Shi, Bin Cui",
+          "institutions": "Nanyang Technological University, Inferact Inc., Peking University",
+          "abstract": "专家并行（EP）把稀疏 MoE 扩到多卡，但仍被瞬时拖尾 GPU 拖住：现有负载均衡只均衡各 rank 的长期平均负载（一阶均值偏斜），忽略了二阶波动。作者在真实 Inkling-FP8 与 DeepSeek-V4.1-Flash 服务 trace 上分解跨 rank 负载方差，发现大部分不均衡来自逐步的二阶波动——同一张 GPU 上被共激活的专家会在某一步同时点火造成拖尾、下一步又整体空闲。Cov-EPLB 直接最小化跨 rank 总方差：加载时用 checkpoint 路由器权重，经共享的跨层路由子空间预测专家相关性，零服务开销地重排专家权重；运行时在线交换专家，只有当方差下降超过统计噪声阈值时才交换专家对。在 8 张 NVIDIA B200 上 Cov-EPLB 达到接近 oracle 的效果且无额外内存开销。本文是配套 vLLM PR #71797 与 vLLM 博客的技术报告。",
+          "contributions": [
+            "把 EP 负载不均衡分解为一阶均值偏斜与二阶逐步波动，实测显示大部分不均衡来自后者",
+            "加载期由路由器权重的共享跨层路由子空间预测专家共激活相关性，零开销重排专家权重",
+            "运行期做带统计噪声阈值的在线专家对交换，在 8 张 B200 上逼近 oracle 且不增内存"
+          ],
+          "conclusions": [
+            "只看长期平均负载的一阶均衡无法消除瞬时拖尾，需要显式最小化跨 rank 方差",
+            "二阶波动的信息可以从 checkpoint 的路由权重里离线读出，使均衡几乎无运行时成本"
+          ],
+          "experiments": [
+            "真实 Inkling-FP8、DeepSeek-V4.1-Flash 服务 trace 的方差分解表明二阶逐步波动占不均衡主因",
+            "8 张 NVIDIA B200 上达到 near-oracle 负载均衡，且无额外内存开销",
+            "已合并为 vLLM PR #71797（附 vLLM 博客）"
+          ],
+          "significance": "把 MoE 专家并行的负载均衡从「均衡均值」推进到「均衡方差」，命中 vLLM 主线。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28972",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28972.pdf",
+          "index": 8,
+          "takeaway": "EP 的拖尾多半来自专家共激活的二阶波动；用 checkpoint 路由权重预测协方差并对齐专家，可以零开销接近 oracle。",
+          "keyExperiment": "8×B200 上 Cov-EPLB 逼近 oracle 均衡且无额外内存，已进入 vLLM PR #71797。"
+        },
+        {
+          "title": "TwinCore: Native-Exact Heterogeneous CPU-GPU Serving for Memory-Constrained MoE Models",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Can Xiao, Kangda Cui, Renpeng Zhang, Huage Deng, Bo Jiang, Lei Wang",
+          "institutions": "Beihang University, Tencent",
+          "abstract": "把 MoE 的冷专家卸载到 CPU 可省掉 PCIe 传输，但标准 CPU kernel 与 GPU Tensor Core 的算术有细微差异，会改变贪心解码轨迹、使已缓存的 GPU prefix 失效。TwinCore 追问：CPU 能否以服务级速度跑冷专家，同时与 GPU 的采样前 logits 逐位一致。做法是把输出通道映射到 AVX2 lane 以镜像原生 Tensor Core 与融合激活的算术；主机权重与 GPU 共用一套布局，并在显存上限内配资格门与就地 GPU 恢复。在 Qwen4-35B-A3B-FP8 上每个合格步 logits 逐位一致；batch 16 达 156.1 tok/s（GPU staging 的 2.10×），保留常规混合吞吐的 97.8%；多轮对话 prefix 复用从 114 升到 272 token/请求，首 token 可见时间 -41.81%。",
+          "contributions": [
+            "把 CPU 侧输出通道映射到 AVX2 lane，逐位复刻 GPU Tensor Core 与融合激活的浮点算术",
+            "主机与 GPU 共用一份权重布局，免除重复存储与重排，并配资格门 + 就地 GPU 恢复守住显存上限",
+            "证明逐位一致是 prefix 缓存可跨 GPU/CPU 复用的前提，并端到端兑现为多轮对话收益"
+          ],
+          "conclusions": [
+            "CPU 跑冷专家可以达到接近纯 GPU staging 的吞吐，同时保持轨迹与缓存行为完全一致",
+            "异构执行的真正价值在于让 prefix cache 跨设备复用，而非单步算力"
+          ],
+          "experiments": [
+            "Qwen4-35B-A3B-FP8 batch 16（15 GiB）：156.1 tok/s，为 GPU staging 的 2.10×，保留常规混合吞吐 97.8%，在线服务吞吐中位 +45.78%",
+            "BF16（23 GiB）相对 GPU staging 2.34×；每个合格步 logits 与原生 GPU 逐位一致",
+            "vLLM 共享池多轮对话（BF16, batch 8）：prefix 复用 114→272 token/请求，首 token 可见时间 -41.81%（首 token 吞吐 1.72×）"
+          ],
+          "significance": "首次把「CPU 冷专家逐位等于 GPU 数值」做成工程可用的 serving 特性，让异构 offload 不再破坏 prefix 缓存。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28716",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28716.pdf",
+          "index": 9,
+          "takeaway": "CPU 冷专家要逐位复刻 Tensor Core 算术（AVX2 lane 映射），才能不破坏 GPU prefix 缓存与贪心轨迹。",
+          "keyExperiment": "FP8 batch 16 达 156.1 tok/s（staging 的 2.10×），多轮 prefix 复用 114→272 token，首 token 时间 -41.81%。"
+        },
+        {
+          "title": "In STeP: Speculative Tensor Parallelism for Concurrent Heterogeneous Inference of LLMs",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Viren Luke Radhakrishnan, Dhruva Kashyap, Pranav K Nayak, Chiranjib Bhattacharyya, Prakash Raghavendra",
+          "institutions": "AMD, HP AI Lab, Indian Institute of Science",
+          "abstract": "从 24B 参数起，稠密开源模型就超出工作站或单卡显存，被迫依赖 offload 而牺牲吞吐，同时大量 CPU 算力闲置。CPU–GPU 异构投机解码是该区间主流无损加速，但存在「异构性缺口」：CPU 与 GPU 不协同执行、draft 是独立权重而非 verifier 子网。作者观察到 channel-saliency 方法会在 Transformer 的 FFN 通道上诱导出排序，top-k 前缀即可很好近似完整输出并平滑退化。据此提出 Speculative Tensor Parallelism (STeP)：免训练、自投机，把 verifier 的子网作为 GPU 常驻 draft、其余放 CPU，两者并发计算做验证，可证明保持采样分布。在 24B–123B 模型、五个基准上比 SpecExec 与 SubSpec 最高快 1.6×（贪心）与 2.2×（温度 0.6）。",
+          "contributions": [
+            "指出 CPU–GPU 投机解码的「异构性缺口」：不协同执行、draft 非 verifier 子网、显存占用不可按预算缩放",
+            "利用 FFN 通道显著性排序构造 GPU 常驻子网 draft、其余放 CPU 的 STeP，并发 CPU/GPU 计算做验证且可证保持采样分布",
+            "免训练、无需额外 draft 权重，显存占用可按预算连续缩放"
+          ],
+          "conclusions": [
+            "把 draft 做成 verifier 的子网并让 CPU/GPU 并发执行，可以同时避开独立 draft 的存储开销与串行等待",
+            "在显存受限的 24B–123B 区间，该方案优于纯张量并行与纯投机解码两条基线"
+          ],
+          "experiments": [
+            "24B–123B 稠密模型、32–192 GB 显存预算、五个基准：比 SpecExec/SubSpec 最高快 1.6×（贪心）和 2.2×（温度 0.6）",
+            "优于单用张量并行或单用投机解码，且能最大程度吃满可用 VRAM",
+            "免训练、可证明保持 verifier 的采样分布"
+          ],
+          "significance": "在「显存不够跑大模型」的区间，把异构 offload 从串行搬运改造成 CPU/GPU 并发的子网级投机执行。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27245",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27245.pdf",
+          "index": 10,
+          "takeaway": "用 FFN 通道显著性排序在 verifier 内切出 GPU 子网 draft、余下放 CPU 并发验证，可免训练且保持采样分布。",
+          "keyExperiment": "24B–123B 模型上比 SpecExec/SubSpec 最高快 1.6×（贪心）/2.2×（温度 0.6）。"
+        }
+      ]
+    }
+  ]
+}
