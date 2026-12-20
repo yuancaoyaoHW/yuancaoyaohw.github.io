@@ -1,0 +1,336 @@
+{
+  "date": "2026-12-20",
+  "title": "2026-12-20 论文精选",
+  "lede": "今日聚焦推理服务的 KV/上下文复用与并行通信：从 GPU 精确分词、工具等待调度到百万 token 上下文并行与 MoE 专家并行容量规划。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 596
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "SieveTok: Stateless, Exact GPU Tokenization for Batch and Online Workloads",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Zhenyu Zhang, Zhichao Cao",
+          "institutions": "Arizona State University",
+          "abstract": "分词器把 UTF-8 文本映射为 token ID，前缀路由、token 索引 KV cache 与长上下文 prefill 都依赖它，因此必须逐比特精确且兼顾语料吞吐与兆字节 prompt 延迟。CPU 引擎打满主机内存通道，已有 GPU 分词器改动 regex 切分或让命中与循环 miss 锁步共用 warp。SieveTok 是无状态、逐比特精确的 GPU 分词器：超过 90% 的 regex 片段一次查表即命中单个词表 token，跳过 merge 后 GPU 分词比 PCIe 供数快 3 倍，可让出 2/3 SM 服务在线请求。六个 BPE 族上 ID 逐比特一致，kernel 超 100 GB/s、较此前精确 GPU kernel 快 13.5–19.5 倍，单卡隔离通道以亚毫秒 p99 服务约 4 万个 4 KiB 请求/秒。",
+          "contributions": [
+            "提出无状态、逐比特精确的 GPU 分词器 SieveTok，同时服务批量语料吞吐与低延迟在线请求。",
+            "揭示 >90% regex 片段单次查表即命中、跳过 merge 后 GPU 分词快于 PCIe 供数这两条可利用的结构性事实。",
+            "设计位并行 regex 掩码、离线校验 L2 查表、批内 miss 去重分组 warp merge 与隔离请求通道四件套。"
+          ],
+          "conclusions": [
+            "精确 GPU 分词可以在不牺牲比特级一致性的前提下把主机到主机吞吐做到 128 核 CPU 节点的 8 倍以上。",
+            "把批量流的空闲 SM 划为隔离在线通道后，在线请求可与满速批处理共存于同一 GPU。"
+          ],
+          "experiments": [
+            "六个 BPE 族上输出 ID 与参考实现逐比特一致，kernel 超过 100 GB/s，较此前精确 GPU kernel 快 13.5–19.5 倍。",
+            "8 GPU 服务器主机到主机吞吐 195–326 GB/s（420–710 亿 token/s），为 128 核 CPU 节点的 8.1–13.5 倍。",
+            "单 GPU 隔离通道在满速批处理旁以亚毫秒 p99 服务约 40,000 个 4 KiB 请求/秒，1 MiB prompt 中位延迟亚毫秒。"
+          ],
+          "significance": "把分词这个常被忽视的前端瓶颈重新放回 GPU 与系统协同优化的视野，直击 prefix 路由与 token 索引 KV cache 的精确性要求。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28884",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28884.pdf",
+          "index": 1,
+          "takeaway": "精确分词不必靠 CPU：GPU 上 90% 查表命中 + 跳过 merge 让分词比 PCIe 供数还快，空闲 SM 再切出在线通道。",
+          "keyExperiment": "8 卡服务器 195–326 GB/s 主机到主机吞吐（128 核 CPU 节点的 8.1–13.5 倍），且六个 BPE 族 ID 逐比特一致。"
+        },
+        {
+          "title": "ToolKV: Turning Tool Waits into Scheduling Opportunities for Programmatic Tool-Calling Agents",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Haojie Lei, Yu Zhao, Xingye Pan, Boyu Liu, Zaige Fei, Junxue Zhang",
+          "institutions": "University of Science and Technology of China",
+          "abstract": "LLM 智能体在模型推理与工具执行间交替，长而可变的等待让可复用 KV cache 与其他请求争抢 GPU 显存：保留会挤占他人空间，卸载又推迟智能体下一轮调用。面向把多次工具调用编排成可执行程序的程序化工具调用场景，ToolKV 用正在演化的程序估计缓存何时会被再次需要、用新追加的 prompt token 决定恢复能与计算重叠多少，并随工具执行更新到达预测，结合恢复与排队代价在 CPU/GPU 间管理 KV 放置；两阶段恢复支持工具执行期批量预取与后缀 prefill 期逐层传输。它在 vLLM 与 LMCache 中实现，四种到达率下平均模型服务时间较 Continuum 降低 34.1–47.9%。",
+          "contributions": [
+            "提出面向程序化工具调用智能体的 KV 缓存服务系统 ToolKV，把工具等待时间转化为调度与预取机会。",
+            "利用演化中的工具程序预测缓存复用时刻，并用新增 prompt token 推算恢复与计算的重叠上限，动态决定 KV 在 CPU/GPU 的放置。",
+            "设计两阶段恢复：工具执行期批量部分预取、后缀 prefill 期逐层传输。"
+          ],
+          "conclusions": [
+            "工具等待不再是纯空转：把等待视作可预测的调度窗口可显著缩短智能体的平均模型服务时间。",
+            "程序级结构信息比单纯 LRU/到达率策略更适合智能体工作负载的 KV 管理。"
+          ],
+          "experiments": [
+            "在 vLLM 与 LMCache 中实现，四种到达率下平均模型服务时间相对 Continuum 降低 34.1–47.9%。"
+          ],
+          "significance": "把 agent 工作负载的「工具等待」从系统开销变成可利用的调度资源，是 agent-native 推理系统设计的直接示范。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27994",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27994.pdf",
+          "index": 2,
+          "takeaway": "用工具调用程序的执行进度预测 KV 复用时刻，在等待窗口做两阶段预取，平均服务时间降 34.1–47.9%。",
+          "keyExperiment": "四种到达率下相对 Continuum 平均服务时间降低 34.1–47.9%。"
+        },
+        {
+          "title": "TurboReflect: Infrastructure Optimization for Efficient Agentic Reflection",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Ruixuan An, Zeyu Zhang, Xinxin Tang, Dong Gong",
+          "institutions": "UNSW Sydney (Artificer AI Lab)",
+          "abstract": "Agentic reflection 把生成、反馈、修正阶段串在同一上下文反复执行，可靠性提升但成本倍增。两个耦合难题：推理引擎把每阶段当独立请求导致共享上下文重复 prefill；而在 KV 量化下加速冗余解码，其验证耗时依赖部署且可能吃掉收益。TurboReflect 是不需训练、模型无关的系统，把整个 reflection 程序当单元加速：后续阶段原地从前驱 KV cache 续算，KV 量化让更多上下文常驻，位置感知的 P/D 分离偏向持有上下文的实例；自适应 draft 长度按部署实测验证耗时设定。在 LongBench-Internal 上跨 latent、GQA、hybrid 四种注意力模型评测：相对 vLLM 成本最多降 3.1 倍、解码延迟降 5.2 倍；即使 vLLM 开启投机解码、KV 量化与 P/D 分离仍降 2.7 倍，任务性能保持。",
+          "contributions": [
+            "提出训练无关、模型无关的 TurboReflect，把 agentic reflection 当作一个程序单元而非独立请求来加速。",
+            "程序级上下文复用（原地续算前驱 KV）、KV 量化常驻与位置感知 P/D 分离三者协同，解决共享上下文重复 prefill。",
+            "按部署实测验证耗时自适应设定 draft 长度，避免 KV 量化下投机解码的验证开销抵消收益。"
+          ],
+          "conclusions": [
+            "reflection 链路的冗余 prefill 是主要成本来源，程序级 KV 复用比重型引擎级缓存更能回收这部分开销。",
+            "即便与 vLLM 自带的投机解码、KV 量化、P/D 分离叠加使用，TurboReflect 仍有额外收益。"
+          ],
+          "experiments": [
+            "LongBench-Internal 离线批处理、四种模型（latent/GQA/hybrid 注意力）：相对 vLLM 成本最多降低 3.1×、解码延迟最多降低 5.2×。",
+            "vLLM 同时开启投机解码、KV cache 量化与 P/D 分离时，成本仍最多降低 2.7×，任务性能保持。"
+          ],
+          "significance": "首个把 agentic reflection 作为整体程序做 KV 复用与调度优化的推理基础设施工作，直接面向 agent 时代的多阶段推理成本。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27680",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27680.pdf",
+          "index": 3,
+          "takeaway": "把生成-反馈-修正三阶段合成一个程序做 KV 复用与自适应草案，成本最多降 3.1 倍、延迟降 5.2 倍。",
+          "keyExperiment": "相对 vLLM 成本最多降 3.1×、解码延迟最多降 5.2×；叠加 vLLM 自带优化后仍降 2.7×。"
+        },
+        {
+          "title": "EvoServe: Evolving LLM Inference Serving Systems through Recursive Self-Improvement",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Daili Hua, Guoqing Jiang, Liwei Chen, Zhiheng Qin, Xuanping Li, Wentao Zhang",
+          "institutions": "Peking University, Kuaishou Technology",
+          "abstract": "LLM 推理服务要在固定算力下维持高吞吐并满足延迟要求，但吞吐收益常以更高延迟或更低生成质量为代价，且每次部署改动都会转移瓶颈，需要持续重估瓶颈并依据经验调整搜索策略。EvoServe 是人在环的递归自改进（RSI）框架：从已批准的配置出发，编码智能体依据 profiler 结果与历史经验实现并评估候选改动、必要时检查生成质量；批准的改动成为下一轮基线，持久化的 skill 保留实验证据与决策理由以指导后续探索；研究者设定阶段目标、必要时引导搜索并审阅部署提案。在两个 SGLang 部署上，RTX PRO 5000 吞吐从 1.14 升至 2.14 QPS，H20 从 28.81 升至 34.34 QPS，低载下平均 TTFT 降 22.6%；分析还显示配置改动可反转优化收益。",
+          "contributions": [
+            "提出人在环递归自改进框架 EvoServe，让编码智能体基于 profiling 与历史经验持续迭代推理服务配置。",
+            "用持久化 skill 保存实验证据与决策理由，使已批准改动累积成下一轮基线，形成可复用的优化经验。",
+            "给出两个真实 SGLang 部署上的端到端自改进案例，并分析配置改动导致优化收益反转的现象。"
+          ],
+          "conclusions": [
+            "推理系统优化不是一次性调参，而是需要随瓶颈漂移持续重估的迭代过程，自改进循环能带来实际吞吐提升。",
+            "保留失败经验与决策理由对后续候选设计有一阶帮助，研究者只需在阶段目标与部署审批上把关。"
+          ],
+          "experiments": [
+            "两套 SGLang 部署：RTX PRO 5000 吞吐 1.14→2.14 QPS，H20 吞吐 28.81→34.34 QPS。",
+            "H20 部署在较低负载下平均 TTFT 下降 22.6%。"
+          ],
+          "significance": "把「用 coding agent 改进推理引擎本身」做成可审计、可累积的实验框架，为 LLM 服务的自动化性能工程提供范式。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27311",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27311.pdf",
+          "index": 4,
+          "takeaway": "让编码智能体在 profiling 闭环里持续改推理服务配置并沉淀 skill，两套部署吞吐分别提升 1.88× 与 1.19×。",
+          "keyExperiment": "RTX PRO 5000 1.14→2.14 QPS；H20 28.81→34.34 QPS 且 TTFT -22.6%。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "REINFORCE-K: Stable Asynchronous RL with KL-Regularized Importance Sampling",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Jian Hu, Yifan Zhang, Binfeng Xu, Hao Zhang, Linglin Jing, Shaokun Zhang, Yunheng Zou, Huiying Li, Jan Kautz, Yi Dong",
+          "institutions": "NVIDIA",
+          "abstract": "异步强化学习让语言模型在 rollout 仍在生成时继续更新，代价是错配：rollout 引擎与 learner 对同一 token 给出的概率不同，源于权重滞后与数值 kernel 差异。mask 与 clipping 等修正以牺牲精确性换稳定，trainer-inference invariance 靠工程消除 kernel 错配保持重要性采样精确，但难实现且不管权重滞后。REINFORCE-K 保留未裁剪的重要性采样，再加一项前向 KL 惩罚使 learner 贴近引擎记录的概率，同时覆盖两种错配来源。作者证明比值有界时它约束重要性权重方差，而每 token 奖励更新仍无偏。在真实软件环境的长程工具调用智能体上，35B MoE 模型取得最佳 held-out 结果，9B dense 模型在 sample mask 崩溃时仍能训练，并在更大策略滞后下保持稳定。",
+          "contributions": [
+            "提出 REINFORCE-K：保留未裁剪重要性采样，仅加一项对引擎记录概率的前向 KL 惩罚，同时处理权重滞后与 kernel 错配。",
+            "给出理论保证：比值有界时约束重要性权重方差，且每 token 奖励更新保持无偏。",
+            "在真实软件环境的长程工具调用任务上验证，覆盖 35B MoE 与 9B dense 两种规模及更大策略滞后。"
+          ],
+          "conclusions": [
+            "异步 RL 的稳定性不必靠裁剪或 mask 换来：一个前向 KL 正则项即可在保持无偏的同时抑制重要性权重方差。",
+            "相比需要工程化消除 kernel 差异的 TII，该方法实现简单且额外解决了权重滞后导致的失配。"
+          ],
+          "experiments": [
+            "长程工具调用智能体（真实软件环境）上，35B MoE 模型取得最佳 held-out 结果。",
+            "9B dense 模型在 sample mask 崩溃的情况下仍保持训练稳定。",
+            "受控推理任务中，在不做 kernel 工程的情况下达到与带 TII 的 IS 相当的稳定性与准确率，并在更大策略滞后下仍稳定。"
+          ],
+          "significance": "为大模型异步 RL 训练提供了一个简单、可证明、覆盖双重错配来源的稳定化方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27713",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27713.pdf",
+          "index": 5,
+          "takeaway": "不裁剪 IS 也能稳：加一项前向 KL 把 learner 拉回引擎概率，理论有方差界、实践敢开大滞后。",
+          "keyExperiment": "35B MoE 长程工具调用取得最佳 held-out；9B dense 在 sample mask 崩溃下仍稳定训练。"
+        },
+        {
+          "title": "Beyond Static Fidelity: Append-Observational Distortion for KV Cache Compression",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Jun He, Deying Yu",
+          "institutions": "OpenKedge Research",
+          "abstract": "KV cache 压缩是长上下文推理的关键，但保住当前注意力输出并不等于保住未来注意力行为：在 softmax 注意力中，历史分块质量的偏差对静态压缩目标不可见，却在新 token 追加后变得重要。作者提出以追加观测失真（AOD）为核心的续写感知压缩框架：给出可分离注意力核的表征极限，推导量化注意力状态的组合保真保证，并证明各历史块独立压缩不会累积跨块误差；由此得到按未来可观测失真（而非仅当前注意力输出误差）分配混合精度的策略。在 Qwen2.5-7B 与 Llama-3.1-8B 的同物理存储上限对比中，AOD 分配相比按当前输出误差分配将平均 held-out 下一 token KL 降低约 10%–12%，打包压缩框架将解码前 KV 存储压缩 4 倍，离线剖析显著降低了压缩开销。",
+          "contributions": [
+            "提出续写感知的 KV 压缩准则 AOD（追加观测失真），指出静态输出保真度会漏掉影响未来注意力的历史 partition mass 偏差。",
+            "给出可分离注意力核的表征极限、量化注意力状态的组合保真保证，以及独立压缩历史块不累积跨块误差的结论。",
+            "据此设计按未来可观测失真分配混合精度的打包压缩框架，并用离线剖析降低在线开销。"
+          ],
+          "conclusions": [
+            "KV 压缩的目标应从「当前注意力输出误差」转向「未来追加 token 时的可观测失真」。",
+            "按 AOD 分配比特可以在同等存储预算下显著降低续写分布的 KL 散度。"
+          ],
+          "experiments": [
+            "Qwen2.5-7B 与 Llama-3.1-8B 在同物理存储上限下，AOD 分配相比当前输出误差分配把平均 held-out 下一 token KL 降低约 10%–12%。",
+            "打包压缩框架实现解码前 KV 存储 4 倍压缩，离线剖析大幅降低压缩开销。"
+          ],
+          "significance": "把 KV cache 压缩从静态重建误差问题重新表述为续写分布的失真问题，理论上给出了可组合的保真边界。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27765",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27765.pdf",
+          "index": 6,
+          "takeaway": "压 KV 要看「往后写会不会失真」而不是「现在像不像」：AOD 分配同预算下 KL 再降 10–12%、存储压 4 倍。",
+          "keyExperiment": "Qwen2.5-7B/Llama-3.1-8B 上 held-out 下一 token KL 降约 10%–12%，解码前 KV 存储压 4 倍。"
+        },
+        {
+          "title": "FastRebase: Online Low-Rank State Compression for Linear-Attention Decoding",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Sangheon Lee, Hyuk-Jae Lee",
+          "institutions": "Seoul National University",
+          "abstract": "线性注意力用固定大小循环状态替代增长的 KV cache，但批解码时反复访问该状态仍带来可观显存流量，低秩近似是自然出路，难点是在线维护需要反复 SVD。FastRebase 把秩分配与子空间跟踪解耦：用衰减感知的离线校准挑选要压缩的头并确定各头秩；混合状态由低秩历史加近期键值关联的残差缓冲组成，周期性 rebase 把子空间更新成本摊销到多步解码；每次 rebase 用 GPU 友好的投影与小矩阵求解适配输入序列，全程不做在线 SVD。作者用自定义 Triton kernel 实现，在标量衰减、对角衰减与 delta 规则等四个模型上评测：循环状态流量降 67.1%–86.8%，精度接近稠密基线；H100 上 batch 128 时循环部分加速 2.42–5.32 倍、端到端解码 1.49–2.39 倍，并适用于 Qwen3.5-9B 混合模型。",
+          "contributions": [
+            "提出 FastRebase，将秩分配与子空间跟踪解耦，使线性注意力循环状态可在线低秩压缩而无需反复 SVD。",
+            "设计由低秩历史与近期键值残差缓冲构成的混合状态，配合周期性 rebase 摊销子空间更新成本。",
+            "用自定义 Triton kernel 实现并在四类线性注意力模型及 Qwen3.5-9B 混合模型上验证。"
+          ],
+          "conclusions": [
+            "线性注意力的显存流量瓶颈可用低成本在线低秩状态压缩缓解，且不显著损失精度。",
+            "离线衰减感知的秩分配 + 周期性 rebase 是避免在线 SVD 的可行替代路线。"
+          ],
+          "experiments": [
+            "四个线性注意力模型（标量衰减、对角衰减、delta 规则）上循环状态流量降低 67.1%–86.8%，零样本/长上下文困惑度/检索精度接近稠密基线。",
+            "H100、batch size 128 下循环计算加速 2.42–5.32 倍，端到端解码加速 1.49–2.39 倍。",
+            "在混合架构 Qwen3.5-9B 上同样加速解码且接近稠密质量。"
+          ],
+          "significance": "为线性注意力/混合架构的批解码提供了一条不依赖在线 SVD 的实用压缩路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28739",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28739.pdf",
+          "index": 7,
+          "takeaway": "秩分配离线定、子空间周期性 rebase，线性注意力状态流量降 67–87%，端到端解码快 1.49–2.39 倍。",
+          "keyExperiment": "H100 batch 128 循环部分加速 2.42–5.32×、端到端 1.49–2.39×，流量降 67.1–86.8%。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Composable and Exact Context Parallelism for Million-Token LLM Training",
+          "score": 4.6,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-18",
+          "authors": "Honghao Ma, Hengmao Zhang",
+          "institutions": "Huawei Technologies",
+          "abstract": "百万 token 序列训练已是常态，但处理这些序列的模块不是：同一模型可能交替出现 softmax 注意力、块稀疏注意力、线性注意力、视觉塔以及数百亿参数的查表。上下文并行（CP）让长序列放得下，但各模块依赖的序列范围与切分方案不同。作者把每个模块正确计算所依赖的序列形式化为 per-module 契约，将六类模块映射到五种 CP 方案，证明每类都存在对整序列数值精确的写法且代价结构差异很大；由于一个训练步会混用多种方案，他们给出七条组合正确性条件。视觉塔按图像切分、查表按行切分，跨分片交换 token 使每个 n-gram 窗口与整序列一致；块稀疏注意力受全局索引约束须选全局坐标，作者给出通信量随选中 token 数而非序列长度增长的局部化写法。七个模型上按模块定制方案，每秩 30–60 GB 内达 512K–1024K token，同序列长度下内存与步时比单方案减半。",
+          "contributions": [
+            "把每个模块正确计算所依赖的序列形式化为 per-module 契约，将六类模块映射到五种 CP 方案，并证明每类都存在对整序列数值精确的写法。",
+            "给出混用多种 CP 方案时的七条组合正确性条件，每条都对应一个实测到的失败案例。",
+            "针对视觉塔按图像切分、查表按行切分，以及块稀疏注意力的全局索引约束给出局部化精确写法（通信量随选中 token 数增长）。"
+          ],
+          "conclusions": [
+            "百万 token 训练的正确性不是「选一种 CP」，而是每个模块按契约选方案并满足组合条件。",
+            "按模块定制 CP 方案相比全模型单一方案，在同等序列长度下把内存与步时减半。"
+          ],
+          "experiments": [
+            "在七个模型上按模块选择 CP 方案，单 rank 30–60 GB 显存内达到 512K–1024K token 序列长度。",
+            "同等序列长度下内存占用与步时相对单一 CP 方案减半。"
+          ],
+          "significance": "把上下文并行从「一种方案打天下」推进到可组合、可判定正确性的模块级契约，直接服务百万 token 级训练。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28227",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28227.pdf",
+          "index": 8,
+          "takeaway": "每种模块都有自己的 CP 契约与精确写法，七条组合条件保证混用正确，同序列长度下内存与步时减半。",
+          "keyExperiment": "七个模型按模块定制 CP 方案，30–60 GB/rank 达 512K–1024K token，内存与步时比单方案减半。"
+        },
+        {
+          "title": "RouteSizer: Sizing Wide Expert Parallelism from Routing Statistics in Mixture-of-Experts Inference",
+          "score": 4.4,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Dezhen Lu, Runguo Li, Zixiang Ni, Yuchen Tang, Jiaxing Yang",
+          "institutions": "University of Tübingen, University of Illinois Urbana-Champaign, Xi'an Jiaotong University, Zhejiang Sci-Tech University, Fudan University",
+          "abstract": "MoE 推理把专家分散到许多 GPU，但副本数、统计窗口与宽度等超参多凭经验常数设定。RouteSizer 从路由统计预测最忙 rank 的负载（每层都等它）与单个 rank 触达的不同专家数，并给出所需副本数上下界；在 Qwen3-30B-A3B、OLMoE-1B-7B 与 gpt-oss-20b 的三种语料录制路由及推理引擎上验证。主要结果是最忙 rank：基于校准路由分布的蒙特卡洛估计在同语料 split-half 检查中把超额负载误差控制在几个百分点，另五组模型-语料上冻结检查仍成立；但这要求校准与线上流量同语料，跨语料校准仅 3/18 个有序对落在冻结带内。每 rank 触达专家数在五组中每格误差 2% 以内（第三个模型一种语料例外）；副本上界从两侧夹住所需冗余。统计窗口按文档数而非步数计更合适；固定副本裕度在两模型代码 prompt 上失效，跨节点步时规律仍未解决。",
+          "contributions": [
+            "提出 RouteSizer：仅用路由统计即可预测最忙 rank 负载与单 rank 触达专家数，并给出专家副本数的上下界。",
+            "在 3 个 MoE 模型 × 3 个语料及真实推理引擎上验证，给出蒙特卡洛估计与冻结检查的适用范围（含跨语料失效的边界条件）。",
+            "把每个部署常数映射到其依赖的路由统计，指出宽度选择与重排周期无法只靠路由统计决定。"
+          ],
+          "conclusions": [
+            "最忙 rank 的负载可在同语料前提下用几个百分点误差预测，是决定宽专家并行尺寸的关键量。",
+            "经验副本裕度并不可靠（代码 prompt 上两模型失效），需要基于统计的上下界而非固定倍数。"
+          ],
+          "experiments": [
+            "Qwen3-30B-A3B、OLMoE-1B-7B、gpt-oss-20b 三模型三语料：最忙 rank 超额负载在同语料 split-half 中误差几个百分点，并在另五组模型-语料上冻结检查成立。",
+            "每 rank 触达的不同专家数预测误差在五组中每格 2% 以内（第三个模型一种语料例外）；跨语料校准仅 3/18 组落在冻结带内。",
+            "固定副本裕度在两个模型的代码 prompt 上失效，量化了引擎均匀切分带来的额外冗余。"
+          ],
+          "significance": "把 MoE 宽专家并行的容量规划从经验常数推进到统计预测，并诚实给出预测失效的边界条件。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28236",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28236.pdf",
+          "index": 9,
+          "takeaway": "最忙 rank 负载可由路由统计预测到几个百分点，副本数有了上下界，但校准语料必须与线上同源。",
+          "keyExperiment": "三模型三语料最忙 rank 负载预测误差几个百分点，触达专家数误差 ≤2%。"
+        },
+        {
+          "title": "DeciTrain: Scheduling Decentralized LLM Training with Specialized Decision Models",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Zihan Chang, Shuibing He, Weixu Zong, Wenjiong Wang",
+          "institutions": "Zhejiang University",
+          "abstract": "在异构设备、非均匀网络与变化负载下于去中心化 GPU 集群调度 LLM 训练很困难。现有调度器自适应代价高：基于优化的方法要反复重新剖析，强化学习探索昂贵，LLM 辅助调度器推理延迟大。专用决策模型可在有界候选集中做选择、无需重训且开销远低于通用 LLM，但配置复杂、调用有延迟、收益不确定。DeciTrain 是首个决策模型辅助的去中心化 LLM 训练调度器，用三项系统机制让其落地：约束保持的决策编译器把搜索缩到少数可行候选并突出关键差异；不确定性感知编排器用两道门决定何时调用模型、何时接受其选择，避免无谓延迟与有害覆盖；配对反馈校准器结合实时测量与匹配负载回放更新性能估计并校准这两道门。在独立的预算化校准下，DeciTrain 相较 SpiderFlow 与 Sia 在通信敏感与动态负载上分别把平均作业完成时间降低 15.5% 与 13.0%。",
+          "contributions": [
+            "提出首个面向去中心化 LLM 训练的决策模型辅助调度器 DeciTrain，把专用决策模型变成可用的一环。",
+            "设计约束保持的决策编译器（缩小候选并突出差异）与带两道门的不确定性感知编排器（何时调用、何时采纳）。",
+            "用配对反馈校准器结合实时测量与匹配负载回放更新性能模型并校准两道门。"
+          ],
+          "conclusions": [
+            "专用决策模型可以替代昂贵的重剖析/RL/LLM 调度器，前提是用机制控制调用延迟与误判风险。",
+            "在通信敏感与动态负载上，预算化校准后的 DeciTrain 明显优于现有去中心化调度器。"
+          ],
+          "experiments": [
+            "相较 SpiderFlow 在通信敏感负载上平均作业完成时间降低 15.5%，相较 Sia 在动态负载上降低 13.0%。"
+          ],
+          "significance": "展示了「小专用模型 + 系统机制」相比通用 LLM 或 RL 调度器在训练集群调度上的可行性与低开销优势。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28692",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28692.pdf",
+          "index": 10,
+          "takeaway": "用专用决策模型做去中心化训练调度，靠编译器/双门编排/回放校准压住开销与误判，JCT 降 15.5% 与 13.0%。",
+          "keyExperiment": "相对 SpiderFlow 与 Sia 分别降低平均作业完成时间 15.5% 与 13.0%。"
+        }
+      ]
+    }
+  ]
+}
