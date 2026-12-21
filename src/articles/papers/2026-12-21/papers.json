@@ -1,0 +1,347 @@
+{
+  "date": "2026-12-21",
+  "title": "2026-12-21 论文精选",
+  "lede": "今日取自 12-18 批剩余池：训练系统侧看慢节点与卡死诊断，推理侧看 KV 状态该不该落到存储层，另有两项数值格式与本地多模型共存的架构尝试。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 586
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "StallRelay: Separating Stall Detection from Recovery in Distributed Training",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Zeyu Liu, Yunquan Zhang, Wenguang Chen, Guangming Tan, Xiang Gao, Boyang Zhang, Jun Sun, Fangming Liu, Daning Cheng",
+          "institutions": "中国科学院大学, 中科院计算所, 清华大学, 之江实验室, 华中科技大学",
+          "abstract": "分布式训练会出现进程仍存活但迭代停滞的挂起故障：定位它需要同时关联训练进度、集合通信与设备执行状态，而监控通道自身也会失效——把缺失观测当故障会引发无谓重启，当正常又会掩盖监控盲区。StallRelay 将系统层分层挂起检测与应用侧恢复解耦，关联心跳、阶段感知进度、集合通信参与、参数一致性、host 调用状态与设备队列完成情况，每条规则判定为满足、不满足或未知，证据源失效时工作状态即记为未知。事件附带运行身份、目标实例、证据有效性与覆盖范围，应用校验后决定等待、诊断或重启，两类处理器进程隔离。",
+          "contributions": [
+            "把挂起检测建模为分层规则加三态判定：证据源失效时输出未知而非猜测，避免用缺失观测触发误重启也避免掩盖盲区。",
+            "检测与恢复解耦：检测侧只报告证据、有效性与覆盖范围，等待/诊断/重启由掌握训练阶段、checkpoint 与重启成本的应用层决定。",
+            "在 NVIDIA A800 与昇腾 910B4 上实现，聚合心跳、阶段进度、集合通信参与、参数一致性、host 调用与设备队列六类证据。"
+          ],
+          "conclusions": [
+            "「没有观测到」不等于「没有故障」：监控源失效应显式降级为未知态，这是分布式训练可诊断性的前提。",
+            "恢复策略依赖应用语义，系统层只提供证据即可显著减少无谓重启，检测与恢复的处理器必须进程隔离。"
+          ],
+          "experiments": [
+            "A800 真实文本训练中，主线程与 data-loader 暂停的告警延迟与进度超时、NCCL watchdog、NVRx 相当。",
+            "额外报出对照方案均未报出的 metrics all-reduce 中 SUM/MAX reduce-op 不匹配，中位延迟 68.6 ms。",
+            "14 次基于 checkpoint 的 group restart 均复现未中断训练的参考状态，吞吐损失点估计为 0.04%–1.17%。"
+          ],
+          "significance": "为大规模训练集群的卡死诊断给出「检测-恢复解耦」的工程范式，并补齐了监控失效时的语义。",
+          "takeaway": "挂起检测要输出三态证据，恢复留给应用：既少误重启，也不漏监控盲区。",
+          "keyExperiment": "A800 上以 68.6 ms 中位延迟发现 SUM/MAX reduce-op 不匹配；14 次 checkpoint 分组重启全部复现参考状态，吞吐损失 0.04%–1.17%。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27823",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27823.pdf",
+          "index": 1
+        },
+        {
+          "title": "Leveraging Collective Communication to Relieve Straggler Situation in Hybrid Parallel LLM Training",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Khoa Ho, Hui Zhao",
+          "institutions": "University of North Texas",
+          "abstract": "混合张量并行与序列并行（TP+SP）的分布式训练需要多类集合通信（AllReduce、ReduceScatter、AllGather），带宽最优的 ring 算法依赖对称同步；一旦出现慢节点，其余 rank 在同步点空等，GPU 被占用却不产出有效结果。作者进一步指出，Megatron-LM 的张量并行通信重叠（TPO）等优化在慢节点下反而会加剧瓶颈。为此论文改用非对称、半异步的通信方式：慢节点把未归约的数据切片发给 root，由 root 完成归约再按「二叉树+1」模式广播结果，使训练在存在 straggler 时仍能继续推进。",
+          "contributions": [
+            "量化了对称同步集合通信在 straggler 下的空等浪费，并指出 TPO 这类通信重叠优化在慢节点场景会反噬。",
+            "提出非对称半异步集合通信：慢节点上传未归约切片到 root，root 归约后按二叉树+1 模式广播，替代对称 ring。",
+            "在 4×H100 上以不同 hidden size 的 transformer block 评测，给出非对称方案相对对称基线的加速区间。"
+          ],
+          "conclusions": [
+            "带宽最优的 ring 算法在存在 straggler 时并非最优：对称同步让所有 rank 为最慢者付费。",
+            "非对称通信能明显缓解 straggler 退化，但无法完全抵消 TPO 在慢节点场景下的性能损失。"
+          ],
+          "experiments": [
+            "4×H100、hidden size 4096 的小训练负载下，TPO 本身平均仅带来约 3% 提升（单 block 最佳约 19%）。",
+            "非对称方法平均提升非 TPO 性能 8.4%、TPO 性能 4.1%。",
+            "最佳情形出现在 8K hidden size 模型：两种模式分别提升 10.2% 与 5.9%。"
+          ],
+          "significance": "把集合通信的对称性假设摆上桌面：慢节点场景需要非对称、半异步的通信协议而非更宽的 ring。",
+          "takeaway": "straggler 下别让全体 rank 空等：让慢节点只上传未归约切片，由 root 归约后树形广播。",
+          "keyExperiment": "4×H100 上非对称集合通信平均提升 8.4%（非 TPO）/4.1%（TPO），8K hidden size 最佳达 10.2%。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27662",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27662.pdf",
+          "index": 2
+        },
+        {
+          "title": "Building Agentic Inference Platforms: The Case for Storage",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Jonathan Terner, Lei Pan, Vasily Tarasov, Radu Stoica, Animesh Trivedi",
+          "institutions": "IBM Research",
+          "abstract": "Agentic 负载改变了 LLM 推理的内存画像：会话跨多轮持续存在，大部分墙钟时间在等待工具调用与人工输入，但未在生成的会话其 KV 状态仍须保留，这份工作集可以超过整个 GPU 机群的 HBM 与 DRAM 总和。靠加 GPU 服务器扩容会把内存问题绑到加速器采购上。论文主张用存储层解开这一耦合：分布式外部存储可独立扩展容量与带宽，让既有 GPU 机群通过消除重复 KV Cache prefill 更好地服务既有负载。作者建立 agentic 推理的一阶容量模型，并分析此类部署可有效利用的存储性能上下界，认为推理状态的外部共享层应作为推理平台的一等资源。",
+          "contributions": [
+            "给出 agentic 推理的一阶容量模型：多数会话在等待工具调用/人工输入期间仍占用 KV 状态，工作集可与算力解耦。",
+            "推导外部存储层可有效利用的性能上界与下界，把「要不要存储、要多大、要多快」变成可计算的设计问题。",
+            "提出设计主张：容量独立于算力扩展的外部共享推理状态层应当作为推理平台的一等资源。"
+          ],
+          "conclusions": [
+            "用增加 GPU 服务器扩 KV 容量，是把内存问题绑到昂贵的加速器采购上；存储层是更合理的扩容维度。",
+            "消除重复 prefill 可在不新增算力的前提下提升既有 GPU 机群的吞吐，前提是外部层的容量与带宽独立扩展。"
+          ],
+          "experiments": [
+            "本文为容量建模与上下界分析，未给出端到端集群实测；核心产出是可代入负载参数的一阶容量模型。",
+            "模型中工作集可超过整机群 HBM+DRAM 总量，说明单靠显存/内存扩容不可行。",
+            "上下界分析给出外部存储层容量与带宽的可用区间，指导平台选型。"
+          ],
+          "significance": "把 KV 状态从「显存问题」重新定义为「平台级存储分层问题」，为 agentic 推理平台设计定调。",
+          "takeaway": "agent 会话的 KV 状态应存外部共享层：容量跟着存储扩，而不是跟着 GPU 采购扩。",
+          "keyExperiment": "一阶容量模型显示 agentic 会话的 KV 工作集可超过整个 GPU 机群的 HBM+DRAM 总和。",
+          "arxivUrl": "https://arxiv.org/abs/2612.29155",
+          "pdfUrl": "https://arxiv.org/pdf/2612.29155.pdf",
+          "index": 3
+        },
+        {
+          "title": "FaithKV: Diagnosing and Mitigating Faithfulness Collapse in Heterogeneous KV-Cache Collaboration",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Ziming Dai",
+          "institutions": "香港城市大学",
+          "abstract": "设备-边缘协同推理的常见范式是「仅传 KV」：端侧小模型把长而噪声大的私有历史预计算为 KV 共享给更强的边缘模型，原文不出端。作者用交换 donor 的反事实测试与设备独有子集分层发现，现有跨模型 KV 基线在噪声历史上会退化为内容无关的软提示，称为忠实性崩塌；同时还存在跨跳检索盲区与无线带宽约束。FaithKV 面向冻结的异构 LLM：以非对称双视角握手与带宽自适应稀疏低比特上传在无线预算内传递跨跳证据，并用流形锁定的反捷径边侧翻译器（岭回归热启动、原生投影子空间锁定、donor 对比训练）迫使模型以内容相关的方式读取迁移状态。",
+          "contributions": [
+            "提出忠实性崩塌的诊断方法：交换 donor 的反事实测试与设备独有子集分层，暴露跨模型 KV 迁移退化为内容无关软提示。",
+            "设计带宽自适应稀疏低比特上传与非对称双视角握手，在数十到数百 KiB 预算内补齐跨跳检索证据。",
+            "流形锁定的反捷径边侧翻译器（岭回归热启动 + 原生投影子空间锁定 + donor 对比训练）恢复状态的内容相关性。"
+          ],
+          "conclusions": [
+            "跨模型 KV 迁移的可信度不能只看任务准确率，必须用反事实忠实度检验内容是否真被读取。",
+            "在无线带宽约束下，稀疏低比特上传加上反捷径翻译，可以同时拿到高忠实度与准确率提升。"
+          ],
+          "experiments": [
+            "在 2 个模型族、3 组异构模型对、5 个基准上，用数十到数百 KiB 流量取得最强反事实忠实度 Δ_d。",
+            "相比 full-layer BF16 跨模型基线，带宽少 65×–175× 仍在 Overall 与 Δ_d 上全面胜出。",
+            "多跳 QA 与长期记忆显著提升，领先 T2T-Blind 与 T2T-Q-Guided 基线 9–24 个 F1/准确率点。"
+          ],
+          "significance": "指出设备-边缘 KV 协作存在「看着像提示、其实没读内容」的隐性问题，并给出对抗性的修复配方。",
+          "takeaway": "跨模型 KV 上传可能退化成内容无关的软提示，必须用反事实测试检验忠实性。",
+          "keyExperiment": "用 65×–175× 更少的带宽仍超越 full-layer BF16 基线，多跳 QA 领先 9–24 个 F1 点。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28330",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28330.pdf",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "AdaWhiten: Adaptive Factor Selection for Low-Rank MoE Compression",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-18",
+          "authors": "Zihan Yang, Feng Lin, Yifan Yang, Yue-Jiao Gong, Yishan Yao, Pengyu Li, Xiaotian Yu, Aijun Li",
+          "institutions": "华南理工大学, Intellifusion Inc.",
+          "abstract": "MoE 语言模型需存全部专家权重，内存开销大。近期方法用截断 SVD 把专家权重近似为小矩阵乘积，并对校准激活统一做白化以降低重建误差；但白化的收益随专家投影而异，局部重建误差更低并不必然带来更好的模型表现。AdaWhiten 是免训练的即插件，在现有低秩 MoE 压缩方法的候选因子中自适应选择「白化」或「不白化」的组合，保持原有参数预算、因子共享结构与推理结构不变。它用局部重算的专家输出、缓存的 KL 梯度与 Fisher 近似估计 teacher-student 的 KL 变化，据此做候选筛选与层内联合选择，无需反复整模型评估。",
+          "contributions": [
+            "识别出因子类型选择（白化 vs 不白化）是被忽视的压缩改进点：统一白化在不同专家投影上收益差异很大。",
+            "提出免训练插件 AdaWhiten，用局部重算专家输出、缓存 KL 梯度与 Fisher 近似估计 KL 变化，做候选筛选与层内联合选择。",
+            "保持原有参数预算、因子共享结构与推理结构不变，可直接套在多种低秩压缩方法上。"
+          ],
+          "conclusions": [
+            "局部重建误差更低不等于模型表现更好，压缩应以 teacher-student KL 为选择准则。",
+            "自适应因子选择在高压缩比下收益更大，且额外开销很低。"
+          ],
+          "experiments": [
+            "3 个 MoE 模型 × 3 种 SOTA 压缩方法 × 20%/40%/60% 压缩比，共 27 个设置全部提升平均 zero-shot 准确率。",
+            "困惑度平均下降 4.15%，压缩比越高准确率增益越明显。",
+            "因子构建数据源换成 Wiki 或 C4，27 个设置下仍全面优于统一白化基线。"
+          ],
+          "significance": "提醒低秩 MoE 压缩中「白化并非免费午餐」，用 KL 引导的因子选择即可稳定拿到额外收益。",
+          "takeaway": "低秩 MoE 压缩不必对每个专家投影统一白化：按 KL 估计逐投影选因子。",
+          "keyExperiment": "27 个设置全部提升准确率，困惑度平均降 4.15%，压缩比越高增益越大。",
+          "arxivUrl": "https://arxiv.org/abs/2612.28368",
+          "pdfUrl": "https://arxiv.org/pdf/2612.28368.pdf",
+          "index": 5
+        },
+        {
+          "title": "STAC-R: Subspace-Tracked Activation Compression with Residuals",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-18",
+          "authors": "Manar Hamed, Yassine Yaakoubi",
+          "institutions": "Concordia University",
+          "abstract": "保存的激活是训练峰值显存的主要来源。论文把 saved-activation 压缩形式化为目标面预测问题：训练前先估计压缩器可替换的常驻张量规模与由此引入的参数梯度误差。STAC-R 把激活存成持续的低秩系数加稀疏量化残差，并直接从这些因子收缩出权重梯度，跳过完整解压；Saved-Surface Predictor（SSP = A_C^+/P）预测峰值显存节省，gradient bridge 把重建误差与参数梯度余弦相似度联系起来。该封装使压缩开销可预测、可对照，并能与重计算/checkpoint 组合使用。",
+          "contributions": [
+            "把激活压缩形式化为 target-surface 预测问题，训练前即可估计可替换的常驻张量与梯度误差。",
+            "STAC-R 以低秩系数 + 稀疏量化残差存储激活，并直接从因子收缩权重梯度，无需完整解压。",
+            "Saved-Surface Predictor 与 gradient bridge 给出显存节省与梯度保真的可预测指标，可与 checkpoint 叠用。"
+          ],
+          "conclusions": [
+            "同面重放（same-surface replay）对梯度保真至关重要：同等字节下它的平均梯度余弦远高于同字节 SVD 与未跟踪子空间。",
+            "在未 checkpoint 的 block 上叠加压缩可再抬升显存节省，代价是困惑度惩罚小幅上升。"
+          ],
+          "experiments": [
+            "GPT-2 Medium/Large 与 Pythia-1.4B 峰值显存降 7.2%–11.8%，梯度余弦 ≥0.98，验证困惑度 +1.14%。",
+            "BERT SST-2 微调峰值显存降 12.45%，准确率仅掉 0.15 个百分点。",
+            "序列长 4096 时 Qwen-2.5-7B、Llama-3.1-8B、Mistral-7B 省 6.65%–7.46% 显存且耗时 0.90–0.92× 基线。",
+            "同面重放平均梯度余弦 0.9813，对比同字节 SVD 0.9236、未跟踪子空间 0.6949。"
+          ],
+          "significance": "让激活压缩从「凭经验调压缩比」变为「先预测可省多少、误差多大」的可控手段。",
+          "takeaway": "压缩激活要跟踪子空间并保留残差，直接从因子收缩梯度，才能守住梯度保真。",
+          "keyExperiment": "GPT-2/Pythia 峰值显存降 7.2%–11.8%、梯度余弦 ≥0.98；同面重放 0.9813 碾压同字节 SVD 的 0.9236。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27942",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27942.pdf",
+          "index": 6
+        },
+        {
+          "title": "Now or Later: Scheduling Agent Inference Across Real-Time and Batch to Meet SLOs at Lower Cost",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.DC",
+          "date": "2026-12-18",
+          "authors": "Tarun Gopinath, Atul Kulkarni, Shrikar Katti",
+          "institutions": "Amazon",
+          "abstract": "Agent 的一次推理既可走实时流式 API 立即执行，也可交给价格约为实时一半的批处理 API 延后执行；现有 agent 接口在执行前就把请求绑定到其中一种模式，运行时无法随条件变化改模式。论文提出按推理调度模式的三项要求：agent 定义须抽象执行模式、agent 执行须与面向客户端的 API 解耦、调度器须按延迟与成本目标动态调整模式，并给出满足要求的设计 CONDUCTOR。其调度器在仿真中用参数化的单次调用延迟与成本轮廓评估：给定 SLO 后在成本达成前沿上选择工作点，批处理超时时在最后安全时刻补发一条实时流做救援。",
+          "contributions": [
+            "指出 agent 接口把请求在执行前绑定到单一模式，运行时就无法按延迟/成本目标重排执行模式。",
+            "提出三项设计要求（模式抽象、执行与 API 解耦、动态模式调度）并给出设计 CONDUCTOR。",
+            "给出「最后安全时刻补发实时流」的救援机制，使 SLO 达成与成本可在同一策略下调节。"
+          ],
+          "conclusions": [
+            "按 SLO 在实时/批处理间逐次推理选模式，可在满足全部仿真截止期的同时比全实时低约 21% 成本。",
+            "救援重复请求的开销可通过策略参数调节：从成本最小 p50 设置的 13.7% 降到 p90 的 1.1%。"
+          ],
+          "experiments": [
+            "步数估计精确时，SLO 优化策略全部仿真截止期可达，成本 0.79（全即时为 1.0，截止期可行的 oracle 为 0.64）。",
+            "批处理超长时补发实时流的救援开销从 13.7%（成本最小 p50）降至 1.1%（p90）。",
+            "no-rescue 变体以牺牲 SLO 达成率换取更低成本。"
+          ],
+          "significance": "把「实时还是批处理」从编码期的硬选择，变成运行时按 SLO 动态决策的调度问题。",
+          "takeaway": "agent 推理的执行模式应交给运行时调度：按 SLO 在实时与半价批处理之间逐次选。",
+          "keyExperiment": "SLO 优化策略满足全部仿真截止期、成本比全即时低约 21%（0.79 vs 1.0，oracle 0.64）。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27277",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27277.pdf",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Gx: Prefix-Coded Floating-Point Words with a Fitted Per-Tensor Precision Allocation",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2026-12-18",
+          "authors": "John C. Howell",
+          "institutions": "Independent",
+          "abstract": "Gx 是一族定宽数格式：张量各 binade 由规范前缀码决定分配多少尾数位。一个 W 位 G 字由符号位、指明 binade e 的码字和 L_e 个尾数位组成，任何满足 Kraft 不等式 sum 2^{L_e}+1 ≤ 2^{W-1} 的分配都是合法格式；IEEE 754 网格与 posit 网格都是其特例，fp4、fp8、fp16、bf16 可位精确改写成同宽 G 字。以最小二乘舍入误差为目标，最优分配满足 2^{L_e} ∝ (n_e·4^{γe})^{1/3}。论文给出纯整数的 GPU 解码 kernel，并在 4 到 256 位宽度上评估。",
+          "contributions": [
+            "提出 Gx：用 binade 上的规范前缀码分配尾数位的定宽数格式，Kraft 不等式刻画全部合法分配，IEEE 与 posit 皆为特例。",
+            "给出最小二乘舍入误差下的最优分配 2^{L_e} ∝ (n_e·4^{γe})^{1/3}，即「三分之一幂」点密度的 binade 形式。",
+            "实现纯整数 GPU 解码 kernel，并给出在 LLM 与偏微分/优化求解器上的误差-成本对照。"
+          ],
+          "conclusions": [
+            "半宽存储是主要实用收益：以计算格式一半位宽的 G 存模型，峰值解码内存降 47%–49% 且误差小于同宽 IEEE。",
+            "G16 的 KL 比 fp16 低 2.7–4.1× 但慢 14%–31%；4 位时各格式差异落在噪声内，Gx 的优势集中在高精度存储场景。",
+            "局限：结论基于小模型、单一 GPU 类型（NVIDIA A2）、多数单种子实验。"
+          ],
+          "experiments": [
+            "半宽 G 字存储使峰值解码内存降 47%–49%，误差低于同宽 IEEE 字。",
+            "G32 存 fp64 模型 logit KL 5.8e-16（fp32 字为 1.1e-13），速度与 fp64 相当。",
+            "G16 对 fp32 模型 KL 比 fp16 低 2.7–4.1×，但比 bf16/fp16 慢 14%–31%。",
+            "8 位 LLM 上 row-scaled G8 的 KL 最低：Qwen2.5-0.5B 上 0.0030，对比 int8 0.0049、fp8 E4M3 0.0099。"
+          ],
+          "significance": "把「浮点格式设计」还原成前缀码 + 张量拟合的优化问题，并给出一条不花硬件改动的半宽存储路线。",
+          "takeaway": "让每个 binade 的尾数位由张量分布拟合决定：一半位宽存模型反而比同宽 IEEE 更准。",
+          "keyExperiment": "半宽 G 字存储降峰值解码内存 47%–49%；G8 在 Qwen2.5-0.5B 上 KL 0.0030，优于 int8 0.0049 与 fp8 0.0099。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27294",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27294.pdf",
+          "index": 8
+        },
+        {
+          "title": "Chigusa: Efficient Multiprogramming for Local Generative AI Applications with Cooperative Runtimes",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.OS",
+          "date": "2026-12-18",
+          "authors": "Kaiwen Xue, Xunjie Wang, Shiqi He, Rishika Varma Kalidindi, Nishil Talati, Mosharaf Chowdhury, Peng Huang",
+          "institutions": "密歇根大学, 上海交通大学, 德克萨斯大学奥斯汀分校, 伊利诺伊大学厄巴纳-香槟分校",
+          "abstract": "用户在个人设备上并发运行多个 GenAI 应用，合计需求很容易超出 GPU 算力与显存。现有方案分两极：推理运行时能做模型感知的 offload 以适应有限显存，但各自为政；GPU 共享系统能协调应用，却不懂运行时语义，导致显存超卖效率低。Chigusa 以协作运行时实现多道程序：把各运行时的模型感知 offload 统一为「设备执行策略」，使应用在不同显存预算下仍能有效运行，需求变得有弹性、可被跨应用动态重塑。运行时通过窄接口暴露语义，支持细粒度策略重配置与知情资源控制，并机制与策略分离，允许用户自定义调度策略。",
+          "contributions": [
+            "把各推理运行时的模型感知 offload 统一为「设备执行策略」，使应用的显存/算力需求变成可重塑的弹性量。",
+            "设计窄接口暴露运行时语义，实现跨应用细粒度策略重配置与知情资源控制，而非黑盒共享 GPU。",
+            "机制与策略分离，用户可编写自定义调度策略而不改运行时内部。"
+          ],
+          "conclusions": [
+            "本地多 GenAI 应用的关键不是更聪明的显存换出，而是让 overloading 的运行时语义可被跨应用协调。",
+            "与最佳透明 GPU 共享方案相比，协作运行时能同时改善交互延迟与后台吞吐，而非此消彼长。"
+          ],
+          "experiments": [
+            "在三个主流推理运行时上评测，交互延迟平均降低 1.7×，后台吞吐平均提升 1.45×（相对最佳透明 GPU 共享方案）。",
+            "同时改善了交互延迟与后台吞吐，打破「交互优先必牺牲吞吐」的此消彼长。",
+            "通过窄接口协同异构运行时，无需修改各运行时内部实现。"
+          ],
+          "significance": "为「个人设备上同时跑多个本地 GenAI 应用」补上操作系统层的多道程序抽象。",
+          "takeaway": "让运行时把 offload 策略暴露成可协调的弹性需求，跨应用的 GPU 共享才能双赢。",
+          "keyExperiment": "三个运行时上交互延迟降 1.7×、后台吞吐升 1.45×（相对最佳透明 GPU 共享方案）。",
+          "arxivUrl": "https://arxiv.org/abs/2612.27712",
+          "pdfUrl": "https://arxiv.org/pdf/2612.27712.pdf",
+          "index": 9
+        },
+        {
+          "title": "ESPA: An Efficient and Secure Personal Assistant Powered by Trillion-Parameter Models on Consumer Devices",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-18",
+          "authors": "Zhixuan Liu, Ziyue Xu, Yixing Zhang, Zhuoyu Wu, Yufan Deng, Ruiyang Si, Kewei Zhang, Zhen Dong, Yuqi Su, Daquan Zhou",
+          "institutions": "北京大学 DAGroup, Monash University, 加州大学圣塔芭芭拉分校 (UCSB)",
+          "abstract": "在消费级笔记本和手机本地跑前沿大模型仍很困难。论文的洞见是：把输入分块、并将权重分布到整条内存层次（而非只用为大模型推理预留的显存），可显著提升本地设备的有效推理容量；再叠加计算与访存协同优化、数据搬运与计算重叠、主动预测缓存复用，吞吐还能进一步提高。ESPA 由此集成三个部件：LUMI 分层专家缓存引擎实现超出原生显存容量的比特精确推理；Log-Structured Context 用增量缓存复用消除重复上下文处理；FusedSearch 把多轮检索合并为单次有界操作。沙箱执行确保敏感数据仅在用户授权下访问。",
+          "contributions": [
+            "提出用分块输入 + 跨整条内存层次的权重分布来放大本地设备有效推理容量，而非依赖预留显存。",
+            "LUMI 分层专家缓存引擎支持超出原生显存容量的比特精确推理；Log-Structured Context 用增量缓存复用消除重复上下文处理。",
+            "FusedSearch 把多轮检索合并为单次有界操作，压缩返回文本量；全栈沙箱执行保证敏感数据仅用户授权可访问。"
+          ],
+          "conclusions": [
+            "千亿到万亿参数模型本地推理的瓶颈是「只肯用显存」，把权重铺到整条内存层次可换来数量级容量提升。",
+            "隐私与能力可同时要：本地推理 + 用户授权沙箱是云端助手之外的一条现实路径。"
+          ],
+          "experiments": [
+            "在 24GB GPU 的笔记本上跑 1.6T 参数模型，在 12GB 内存手机上跑 748B 参数模型。",
+            "支持模型规模分别比先前本地系统大 2.1× 与 16×。",
+            "解码最高比 oMLX 快 15×；后续轮 TTFT 从 3 s 降到 0.1 s 以下；返回给模型的检索文本量减少 6.3×。"
+          ],
+          "significance": "把「万亿参数模型本地可跑」从宣传语变成可复现的系统结果，并同时守住隐私边界。",
+          "takeaway": "别把模型权重塞进预留显存：跨 HBM/DRAM/SSD 分层铺开，笔记本也能跑 1.6T 模型。",
+          "keyExperiment": "24GB GPU 笔记本跑 1.6T 参数模型、12GB 手机跑 748B 模型，解码最高比 oMLX 快 15×。",
+          "arxivUrl": "https://arxiv.org/abs/2612.29160",
+          "pdfUrl": "https://arxiv.org/pdf/2612.29160.pdf",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
