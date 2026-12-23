@@ -1,0 +1,341 @@
+{
+  "date": "2026-12-23",
+  "title": "2026-12-23 论文精选",
+  "lede": "今日主线是把互连与显存当作可调度资源：PCIe 链路时间共享（CoordFlow）、KV 迁移先迁关键块（Portix）、按松弛度调度异构 SLO（Urgency）、用更小的权重换请求准入（NVIDIA 的显存记账）；架构侧则落在混合注意力的 sink 修复、循环深度扩展与块扩散并行。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 1134
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "CoordFlow: Taming PCIe Contention Collapse via Time-Shared Link Scheduling for LLM Serving",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-22",
+          "authors": "Desen Sun, Sihang Liu",
+          "institutions": "University of Waterloo",
+          "abstract": "在商用 PCIe 连接的 GPU 上服务大模型时，同一条链路上同时存在两类流量：并行执行所需的设备间集合通信（D2D），以及为卸载权重和 KV cache 服务的主机—设备拷贝。现有服务栈把这些流量各自独立发射，隐含假设并发时 PCIe 带宽可以按相加方式分配。作者在两种拓扑的多 GPU 服务器上刻画后发现该假设不成立：并发传输争抢共享 PCIe 路径时带宽划分有偏，甚至会使聚合带宽下降，称之为争抢坍塌（contention collapse）。CoordFlow 将每条 GPU 的 PCIe 链路视为分片粒度上时间共享、独占分配的资源：以无冲突的 D2D 轮次分解加上在线跨流互斥门控主机拷贝来实现时间共享，再用优先级感知的可抢占调度优先保障 D2D，并用零空转的 PCIe 流水线把每轮派发、计算与合并重叠起来。",
+          "contributions": [
+            "揭示了 PCIe 的“争抢坍塌”现象：并发 D2D 集合通信与主机—设备拷贝共享路径时，聚合带宽可能不升反降，推翻了现有服务栈的带宽可相加假设。",
+            "提出以分片粒度时间共享每条 PCIe 链路的调度器 CoordFlow，用无冲突 D2D 轮次分解与跨流互斥门控保证独占性。",
+            "配套优先级感知可抢占调度（D2D 优先、后台主机拷贝可被抢占）与零空转 PCIe 流水线，抵消独占访问带来的延迟损失。"
+          ],
+          "conclusions": [
+            "把 PCIe 链路当独占时间片资源来调度，能在不牺牲吞吐的前提下消除并发争抢造成的带宽坍塌。",
+            "集成到 vLLM 与 SGLang 后，TTFT 加速 1.11–2.16×，Time-between-Token 最高加速 1.12–1.48×。"
+          ],
+          "experiments": [
+            "在两种拓扑各异的多 GPU 服务器上刻画，证实并发时聚合 PCIe 带宽会低于单独传输之和。",
+            "集成进 vLLM 与 SGLang，覆盖 3 类 PCIe 连接服务器与 4 类 LLM 负载：TTFT 加速 1.11–2.16×，Time-between-Token 最高 1.12–1.48×。"
+          ],
+          "significance": "把 PCIe 互连本身当作可调度资源，而不是并行执行之外的背景噪声——这是卸载式推理服务里被长期忽略的一环。",
+          "arxivUrl": "https://arxiv.org/abs/2612.33453",
+          "pdfUrl": "https://arxiv.org/pdf/2612.33453.pdf",
+          "index": 1,
+          "takeaway": "PCIe 并发不是简单相加，按时间片独占链路来调度能让首 token 延迟快一倍以上。",
+          "keyExperiment": "在 vLLM/SGLang 中集成后 TTFT 加速 1.11–2.16×，TPOT 最高 1.48×。"
+        },
+        {
+          "title": "Portix: Efficient LLM Inference Rescheduling via Progressive KV Cache Migration",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-22",
+          "authors": "Yu Zhao, Shihao Zhou, Boyu Liu, Zaige Fei, Han Tian, Di Chai, Dian Shen, Junxue Zhang",
+          "institutions": "University of Science and Technology of China, Shanghai University of Finance and Economics, Southeast University",
+          "abstract": "多实例大模型服务中，请求到达的动态性和自回归解码的不可预测性会导致 GPU 显存碎片与负载不均，高负载下难以维持低延迟。运行时重调度可以把活跃请求迁到别的 GPU 来缓解，但现有活迁移机制要求整个 KV cache 传完才能释放源端显存，因此重调度决策生效很慢。作者重新审视“目的端解码必须等完整 KV cache 传输完成”这一前提，观察到时间稀疏稳定性：部分 KV cache 在一个短解码窗口内持续重要。据此，目的端只需收到时间稳定的关键 KV cache 即可恢复解码，其余部分在后台补齐，从而更早完成请求交接与源端显存回收。Portix 暴露轻量的块级注意力统计量，挑选关键 KV cache 稳定的可迁移请求，并在交接后渐进回填剩余 KV cache。",
+          "contributions": [
+            "观察到 KV cache 的“时间稀疏稳定性”，据此提出渐进式 KV cache 迁移，让请求交接不必等待全量传输。",
+            "设计 Portix：用轻量块级注意力统计量挑选迁移友好请求，交接后后台渐进回填剩余 KV cache。",
+            "在保持生成质量的前提下，同时降低迁移交接延迟与迁移期的 KV 显存占用。"
+          ],
+          "conclusions": [
+            "重调度的瓶颈不在“迁不迁”而在“何时可切换”，部分 KV 就足以支撑早期切换。",
+            "相对 SOTA 重调度系统，交接延迟最多降低 6.89×，迁移期 KV cache 占用降低约 30%。"
+          ],
+          "experiments": [
+            "相对 SOTA 重调度系统，迁移交接延迟最高降低 6.89×，迁移期 KV cache 占用降低约 30%，生成质量不变。",
+            "混合负载主实验中，相比 Llumnix，平均 TTFT 最多降低 24.0%，P99 请求延迟与 P99 TTFT 平均分别降低 27.1% 与 47.3%。"
+          ],
+          "significance": "把 KV cache 迁移从“全量拷贝”变成“先关键、后补全”，让在线重调度真正跟得上负载变化。",
+          "arxivUrl": "https://arxiv.org/abs/2612.31839",
+          "pdfUrl": "https://arxiv.org/pdf/2612.31839.pdf",
+          "index": 2,
+          "takeaway": "先迁关键 KV、后台补全，重调度切换延迟降低最多 6.89×。",
+          "keyExperiment": "相比 Llumnix，P99 TTFT 平均降 47.3%，平均 TTFT 最高降 24.0%。"
+        },
+        {
+          "title": "Urgency: Slack-Based Request Scheduling for LLM Serving with Heterogeneous Latency SLOs",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-22",
+          "authors": "Haoyu Gong, Zhaokang Ke, David Du",
+          "institutions": "University of Minnesota",
+          "abstract": "LLM 系统常对首 token 时延（TTFT）或端到端时延（E2E）提出异构的服务等级目标（SLO）：文档摘要往往要求 prompt 处理尽快完成，而工具调用型 agent 更在意每次调用的端到端完成时延。现有调度器按到达顺序（FCFS）、截止期（EDF）或作业大小（SJF）排序，无法直接处理异构的 TTFT/E2E SLO。作者提出 Urgency，按松弛度排序：扣除预测的剩余处理时间后，请求还剩多少 SLO 时间余量。它优先服务那些仍能因加速而受益的请求，并对已错过 SLO 的请求采用有界老化以防饿死；同时用面向 E2E 的主动抢占为紧急请求回收算力。为计算松弛度，作者给出一个轻量的闭式预测器估计剩余 prefill 与 decode 时间，所有实测配置下中位误差不超过 9%。",
+          "contributions": [
+            "提出按松弛度（剩余 SLO 时间余量）排序的 Urgency 策略，直接面向异构 TTFT/E2E SLO，而不是单一排序键。",
+            "引入有界老化与面向 E2E 的主动抢占，兼顾防饿死与紧急请求的算力回收。",
+            "设计轻量闭式剩余时间预测器，各配置与负载下中位误差 ≤9%，使松弛度可在在线系统中实际计算。"
+          ],
+          "conclusions": [
+            "异构 SLO 场景下，排序键应建立在“扣除剩余工作量后的时间余量”上。",
+            "在 vLLM 中实现后，平均 TTFT SLO 达成率比最佳基线高最多 12 个百分点。"
+          ],
+          "experiments": [
+            "在 vLLM 中实现，与 FCFS、EDF、EDF-P、SJF、SJF-P 对比：平均 TTFT SLO 达成率最高提升 12 个百分点。",
+            "相比 SJF 与 SJF-P，平均 P99 E2E 违反时长减少 76.6%–100%。",
+            "闭式预测器在所有测量配置与负载下中位误差在 9% 以内。"
+          ],
+          "significance": "把调度目标从单一排序键换成统一的时间余量度量，让 TTFT 与 E2E 两类 SLO 能在一套策略里共存。",
+          "arxivUrl": "https://arxiv.org/abs/2612.33869",
+          "pdfUrl": "https://arxiv.org/pdf/2612.33869.pdf",
+          "index": 3,
+          "takeaway": "按松弛度而非截止期排序，把异构 SLO 达成率提升 12 个百分点。",
+          "keyExperiment": "P99 E2E 违反时长相比 SJF/SJF-P 减少 76.6%–100%。"
+        },
+        {
+          "title": "Admission Before Arithmetic: Scaling and Anti-Scaling in LLM Inference",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-22",
+          "authors": "Michael Gschwind, Julien Demouth, Carlo del Mundo, Trenton Starkey, Mike Houston",
+          "institutions": "NVIDIA",
+          "abstract": "更小的模型权重让显存留出更多空间给请求状态，从而可容纳更大批量、推高服务吞吐——即便相同批量下其 kernel 更慢，NVFP4 部署也可能更快。作者以 H100 为例说明这种排序反转：原生 FP8 运算可以快于把 NVFP4 权重展开成 BF16 的做法，但更小的 NVFP4 权重能支撑足够多的额外请求，最终反超部署排名。文章用四种资源效应解释该反转：更小的权重可准入更多请求、需要更少 GPU、减少权重流量；在有原生 FP4 支持的硬件上还提升算力吞吐。加载权重后剩余显存决定能放多少请求状态，一个简单的显存记账关系即可预测实测准入比，中位误差 0.25%，且不含任何拟合的性能参数。NVFP4 相对 FP8 最多可多容纳 28.5 倍请求；相对 BF16 最多用 4 倍更少的 GPU 达到 5.1 倍单 GPU 吞吐。",
+          "contributions": [
+            "用显存记账关系解释并预测精度对部署排序的反转：加载权重后剩余显存决定可准入的请求数量。",
+            "统一刻画四种资源效应（准入数量、GPU 数、权重流量、原生低精度算力），并定义增益消失的“反缩放边界”。",
+            "给出无需拟合性能参数的解析模型，准入比预测中位误差 0.25%。"
+          ],
+          "conclusions": [
+            "低精度的性能价值取决于模型与负载相对硬件的资源余量；资源充足之后收益开始递减。",
+            "同一个打包的 NVFP4 权重可在 Turing 到 Rubin 的多代 NVIDIA 架构上执行（原生 FP4 或软件展开）。"
+          ],
+          "experiments": [
+            "显存记账模型预测实测准入比的中位误差 0.25%，无任何拟合性能参数。",
+            "NVFP4 相对 FP8 最多支持 28.5 倍请求；相对 BF16 最多少用 4 倍 GPU、达到 5.1 倍单 GPU 吞吐。",
+            "同一份 NVFP4 checkpoint 可跨 Turing 至 Rubin 架构部署。"
+          ],
+          "significance": "提醒推理优化要看显存腾出来的“容量”而不只是算术快慢——低精度真正卖的是准入能力。",
+          "arxivUrl": "https://arxiv.org/abs/2612.32537",
+          "pdfUrl": "https://arxiv.org/pdf/2612.32537.pdf",
+          "index": 4,
+          "takeaway": "更小的权重换来更多请求准入，NVFP4 可比 BF16 少用 4 倍 GPU、吞吐高 5.1 倍。",
+          "keyExperiment": "准入比预测中位误差 0.25%；相对 BF16 少 4× GPU、5.1× 单卡吞吐。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "MoE-Suika: Reusing Quantized Draft Weights for Lossless MoE Expert Offloading",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-22",
+          "authors": "Peirui Liu, Jiacheng Liu, Han Yang, Haozhe Wei, Wenfeng Wang, Xiaofeng Hou",
+          "institutions": "Shanghai Jiao Tong University",
+          "abstract": "专家卸载让 GPU 能服务权重超出显存的 MoE 模型，但 PCIe 上的主机—设备（H2D）传输会限制吞吐。一些投机卸载系统已在 GPU 上保留一份量化模型来预测专家激活，只是传统无损编解码完全忽略了这份副本提供的目标权重信息。MoE-Suika 把常驻草稿当作“边信息”复用：对每个缺失专家，主机只发送恢复原始权重所需的残差信息，用每个权重的量化码与组尺度来预测其原生表示，实现逐比特还原。在 Qwen3-30B-A3B 上该紧凑布局为每目标权重 7.82 bit（不含常驻草稿）。命中缓存虽免传输但仍需还原，为此 MoE-Suika 给出块并行布局，把 Qwen3 单专家中位还原时间从 47.4μs 降到 10.3μs（4.6×，RTX 5090），并在启动时探测链路带宽、缓存容量与还原开销来选择布局。",
+          "contributions": [
+            "把投机卸载中常驻 GPU 的量化草稿回收为无损压缩的边信息，只传恢复原始权重所需的残差。",
+            "用权重的量化码与组尺度预测原生表示，实现逐比特精确还原，Qwen3-30B-A3B 上每权重 7.82 bit。",
+            "提出块并行还原布局与启动期探测选择机制，适配不同链路带宽与缓存容量。"
+          ],
+          "conclusions": [
+            "已有草稿副本是免费的先验信息，用它做残差编码可把卸载流量压到接近信息论下界。",
+            "在 9 种模型—GPU 组合上，完整请求吞吐达到各对比中最优基线的 1.07–1.51×。"
+          ],
+          "experiments": [
+            "Qwen3-30B-A3B 上紧凑布局为每目标权重 7.82 bit（不含常驻草稿）。",
+            "块并行布局把单专家中位还原时间从 47.4μs 降至 10.3μs（4.6×，RTX 5090）。",
+            "9 种模型—GPU 组合上完整请求吞吐为最优基线的 1.07×–1.51×。"
+          ],
+          "significance": "把“投机预测”这份副产物变成压缩编码的先验，为显存不够的 MoE 推理提供一条几乎免费的带宽路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.32217",
+          "pdfUrl": "https://arxiv.org/pdf/2612.32217.pdf",
+          "index": 5,
+          "takeaway": "用常驻草稿做边信息，无损恢复原始权重只需 7.82 bit/权重，吞吐最高 1.51×。",
+          "keyExperiment": "9 种模型—GPU 组合吞吐为最优基线 1.07–1.51×；还原时间 4.6× 加速。"
+        },
+        {
+          "title": "SSP: Self-Speculative Prefill",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-22",
+          "authors": "Jing Zhang, Zuqi Zhang, Yifeng Yuan, Wei-Han Yu, Ka-Fai Un, Jiawei Xu",
+          "institutions": "University of Macau, HKUST (Guangzhou)",
+          "abstract": "长上下文输入配短输出的场景（文档问答、检索、代码补全）常由 prefill 主导。现有 KV 构造方法通过避免精确计算来加速 prefill，但多是开环决策，不评估构造出的缓存条目是否可接受，造成质量与速度的两难。作者提出 Self-Speculative Prefill（SSP），把 prefill 视为可验证的草稿过程，含构造、验证、路由与回退四个部件：用低秩残差 KV 图在冻结原始权重下构造 KV 条目，以免训练的注意力加权验证分数评估草稿，再用 token 级路由在激进接受与退回保守锚点之间选择，并在继续计算时复用验证边界的状态。作者还分析了 KV 构造与验证的理论边界。实现 ACSSP 在 LongBench 与 RepoBench 上比 POP 平均质量最高提升 7.47 分。",
+          "contributions": [
+            "提出验证引导的 KV 构造框架 SSP（构造—验证—路由—回退四部件），把 prefill 从开环近似改为可验证的投机过程。",
+            "给出免训练的注意力加权验证分数与 token 级路由，在激进接受与保守锚点回退之间动态选择。",
+            "分析 KV 构造与验证的理论边界，并在 RULER 32K/128K 上分别取得 1.25×/1.34× 的 TTFT 加速。"
+          ],
+          "conclusions": [
+            "不必要求每个草稿 KV 都精确，只需识别哪些草稿条目可以安全复用。",
+            "在 Llama-3.1-8B-Instruct 上，七个下游任务的平均 prefill matmul FLOPs 最多减少 20.19%。"
+          ],
+          "experiments": [
+            "ACSSP 相比 POP，LongBench 与 RepoBench 平均质量最高提升 7.47 分。",
+            "RULER 32K 与 128K 上 TTFT 分别加速 1.25× 与 1.34×。",
+            "Llama-3.1-8B-Instruct 七个下游任务的平均 prefill matmul FLOPs 最多降低 20.19%。"
+          ],
+          "significance": "给 prefill 加速装上验收环节：草稿缓存是否可用由验证分数决定，而不是靠离线假设。",
+          "arxivUrl": "https://arxiv.org/abs/2612.33266",
+          "pdfUrl": "https://arxiv.org/pdf/2612.33266.pdf",
+          "index": 6,
+          "takeaway": "prefill 也能投机：验证引导的 KV 构造让 TTFT 快 1.34×、FLOPs 降 20%。",
+          "keyExperiment": "LongBench/RepoBench 平均质量比 POP 高 7.47 分。"
+        },
+        {
+          "title": "TreeChunk: Memory-Efficient Prefix-Tree Training via Chunked Backpropagation",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-22",
+          "authors": "Jiarui Zhang",
+          "institutions": "Tsinghua University",
+          "abstract": "Agentic 强化学习与多轮 rollout 产生的批量轨迹共享长前缀，天然构成前缀树。近期的树注意力 kernel 已能在前向与反向都达到 FlashAttention 级硬件利用率，但直接在一整棵前缀树上训练仍会超出 GPU 显存，因为激活量随树中不重复 token 的总数增长。作者提出 TreeChunk，把分块反向传播推广到前缀树，并配一个显存感知的动态规划规划器：按逆序调度长度可变、DFS 顺序的区间，共享祖先的 KV 缓存只构造一次，每条分支的激活在梯度算完后立即释放。在真实 agentic RL rollout 树与四种 Qwen3 规模（0.6B 至 8B）上，统一显存预算下 TreeChunk 相比稠密序列打包取得 7.76–9.19× 训练加速，仅增加 0.7%–1.9% 的前缀前向时间开销。",
+          "contributions": [
+            "把分块反向传播从线性序列推广到前缀树：共享祖先 KV 只算一次，分支激活算完即释放。",
+            "提出显存感知的动态规划规划器，逆序调度变长 DFS 区间以适配统一显存预算。",
+            "在真实 agentic RL rollout 树上验证，训练加速 7.76–9.19×，额外开销低于 2%。"
+          ],
+          "conclusions": [
+            "前缀树训练的瓶颈是激活显存，而不是树注意力 kernel 的硬件利用率。",
+            "相对 SplitTree 与 AReaL-DTA（Adaptive B）分别再快 1.06–1.24× 与 1.12–1.35×。"
+          ],
+          "experiments": [
+            "四种 Qwen3 规模（0.6B–8B）统一显存预算下，相对稠密序列打包 7.76–9.19× 训练加速。",
+            "相对 SplitTree 快 1.06–1.24×，相对 AReaL-DTA（Adaptive B）快 1.12–1.35×。",
+            "额外前缀前向时间开销仅 0.7%–1.9%。"
+          ],
+          "significance": "agentic RL 的 rollout 树越深越共享前缀，这项工作是让“树训练”真正跑得起来的那块拼图。",
+          "arxivUrl": "https://arxiv.org/abs/2612.35191",
+          "pdfUrl": "https://arxiv.org/pdf/2612.35191.pdf",
+          "index": 7,
+          "takeaway": "把分块反向传播搬到前缀树上，统一显存预算下训练快 7.76–9.19×。",
+          "keyExperiment": "相对稠密序列打包 7.76–9.19× 训练加速，额外开销 <2%。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "ReSink: Why Retaining Recurrent State Breaks Attention Sinks in Hybrid LLM",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-22",
+          "authors": "Mingfei Lu, Xixuan Hao, Zinuo Li, Xichong Zhang, Zhuo Cai",
+          "institutions": "University of Technology Sydney, HKUST (Guangzhou), The University of Western Australia",
+          "abstract": "混合语言模型交替使用定长线性递归与 softmax 注意力，以在服务时限制长上下文 KV 缓存。但在驱逐历史 KV 条目同时保留有效递归状态，会使混合模型陷入严重的重复循环，而纯注意力对照模型保持稳定。作者跨九个混合模型家族发现：零初始线性状态会把任意边界词映射到一个共享的 sink key 与非零 sink value，而一旦跨越驱逐缝携带短卷积或递归状态，就会抹掉这一触发器，并在多层剥离边界 sink。由于下游递归层同样依赖该非零 sink value，纯 Transformer 上有效的零值虚拟 sink 在混合模型上反而引发状态漂移。诊断导出的 ReSink 是一条免训练规则：只对边界 token 从零线性状态计算，其余 token 照常接收前缀状态，不占额外 KV 槽位、不需特殊 token，延迟开销低于 0.7%。",
+          "contributions": [
+            "机制性诊断：解释为何“驱逐 KV 而保留递归状态”会让混合模型进入重复循环——零线性状态触发的边界 sink 被携带状态抹掉。",
+            "解释零值虚拟 sink 在混合模型上失效的原因：下游递归层依赖非零的 sink value。",
+            "提出免训练的 ReSink 规则，不占额外 KV 槽位、不加特殊 token，延迟开销低于 0.7%。"
+          ],
+          "conclusions": [
+            "混合模型的注意力 sink 依赖“边界 token 从零线性状态计算”这一精确条件，携带状态会破坏它。",
+            "ReSink 在 1M token 下保持稳定困惑度与无重复生成，并可直接并入未修改的 vLLM 与 SGLang。"
+          ],
+          "experiments": [
+            "跨九个混合模型家族验证：纯注意力模型在驱逐下稳定，混合模型出现重复循环。",
+            "在七种 KV 驱逐策略、三种稀疏路由、长视频问答与中长 CoT 推理上一致优于既有 sink 补救方法，且不额外占 KV 槽位。",
+            "延迟开销低于 0.7%；在 vLLM 与 SGLang 中直接集成，显著提升有效 goodput。"
+          ],
+          "significance": "把“混合模型不能像纯 Transformer 那样驱逐 KV”归因到具体的 sink 触发机制，并给出近乎零成本的修法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.32186",
+          "pdfUrl": "https://arxiv.org/pdf/2612.32186.pdf",
+          "index": 8,
+          "takeaway": "混合模型驱逐 KV 会撕掉边界 sink，ReSink 用零线性状态算边界 token 即可修复。",
+          "keyExperiment": "跨 9 个混合家族、7 种驱逐策略一致优于既有 sink 方法，开销 <0.7%。"
+        },
+        {
+          "title": "OmegaLoop: Towards Scalable Deep Looping in Language Models",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-22",
+          "authors": "Jingbo Zhou, Huan Ma, Xinjiang Lu, Yihao Lv, Zhenghai Chen, Peixu Wang, Hua Wu, Haifeng Wang",
+          "institutions": "Baidu",
+          "abstract": "循环 Transformer 通过反复迭代增加有效深度而不增加参数，但循环深度尚未成为可靠且高效的扩展轴。受控研究显示，额外循环的收益迅速递减，而解码延迟几乎随循环深度线性增长。要让循环真正可扩展，每层额外循环都应稳定提升精度且不引入过多延迟。作者提出 OmegaLoop 训练配方，其洞察是跨循环的中间状态既能支撑逐步更准的预测，也可被复用来加速解码。为此提出 Cross-Loop Residual（CLR）更新，用恒等残差流把标准 pre-norm 残差扩展到跨循环；并提出随机循环训练，把监督信号分布到批内所有循环深度，促使精度随深度单调提升。二者共同支撑激进投机解码（浅循环做早期验证器引导后续草稿）与 Shift-Residual Parallel 解码，后者保留并行效率并逼近串行循环的预测质量。",
+          "contributions": [
+            "指出循环深度难扩展的两个根因：收益快速递减，而解码延迟近似线性增长。",
+            "提出 Cross-Loop Residual 更新与随机循环训练，让每一层循环都稳定提精度（精度随深度单调上升）。",
+            "基于 CLR 构造激进投机解码（浅循环当验证器）与 Shift-Residual Parallel 解码，把循环从“加深度”变成“加速度”。"
+          ],
+          "conclusions": [
+            "循环模型要可扩展，跨循环状态必须同时是残差流与解码加速的载体。",
+            "SRP 解码在 2 到 4 层循环间每步延迟稳定在约 2.8ms（4096 token prompt、batch size 1）。"
+          ],
+          "experiments": [
+            "在 4.8B 总参数、0.46B 激活的 MoE 模型上用 100B token 预训练验证配方，并做大量消融。",
+            "Shift-Residual Parallel 解码在 2–4 层循环间保持每步约 2.8ms，同时逼近串行循环的预测质量。"
+          ],
+          "significance": "把“循环深度”当作可扩展轴认真对待：先保证每层循环都赚到精度，再让浅层循环顺手给解码加速。",
+          "arxivUrl": "https://arxiv.org/abs/2612.35519",
+          "pdfUrl": "https://arxiv.org/pdf/2612.35519.pdf",
+          "index": 9,
+          "takeaway": "跨循环残差流加随机循环训练，让 looped LM 的深度既涨精度又提解码速度。",
+          "keyExperiment": "SRP 解码在 2–4 层循环间每步约 2.8ms，质量逼近串行循环。"
+        },
+        {
+          "title": "HALO: Hybrid Attention-Linear Block Diffusion Language Models",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.CL",
+          "date": "2026-12-22",
+          "authors": "Zeyuan Yang, Yuyan Zhou, Yuxuan Song, Hongli Yu, Wei-Ying Ma, Hao Zhou",
+          "institutions": "Tsinghua University, HKUST, SIA-Lab of Tsinghua AIR and ByteDance Seed",
+          "abstract": "混合语言模型把全注意力与定态 Gated DeltaNet（GDN）层交替，以降低长上下文缓存，但仍受串行解码瓶颈限制。将其改造为块扩散可实现并行生成，但 GDN 仅限于因果递归，且在大量被掩码 token 上会出现状态退化。作者提出 HALO，面向混合注意力—线性骨架的块扩散框架：其一，分解式双向 GDN，把周边上下文与局部 Delta 更新解耦，在保留预训练表示的同时实现块内双向；其二，关联草稿记忆（ADM），把上一步预测保存在独立流中，提供密集上下文而不扰动被掩码状态。推理时 HALO 与前缀缓存更新一起生成初始块草稿，并用选择性并行解码维持长程生成的稳定性。仅用轻量 SFT 从 Qwen3.5-9B 微调，HALO-9B 在推理、科学与代码基准上超过数据匹配的自回归基线与 100B 的 LLaDA-2.1-flash。",
+          "contributions": [
+            "提出分解式双向 Gated DeltaNet，把周边上下文与局部 Delta 更新解耦，使 GDN 能做块内双向而不破坏预训练表示。",
+            "提出关联草稿记忆（ADM），用独立流保存上一步预测以提供密集上下文，避免扰动被掩码状态。",
+            "仅用轻量 SFT 即把混合骨架改成块扩散，HALO-9B 超过数据匹配的自回归基线与 100B 的 LLaDA-2.1-flash。"
+          ],
+          "conclusions": [
+            "混合注意力—线性骨架也能无损地改成块扩散，同时保留紧凑的长上下文缓存。",
+            "推理时配合选择性并行解码，可在长程生成中维持稳定性。"
+          ],
+          "experiments": [
+            "HALO-9B（Qwen3.5-9B 经轻量 SFT）在推理、科学与代码基准上超过数据匹配的自回归基线。",
+            "同规模对比中超过 100B 参数的 LLaDA-2.1-flash。",
+            "实现无损并行加速，并保持紧凑的长上下文缓存。"
+          ],
+          "significance": "把并行解码这条路从纯注意力扩散模型扩展到混合线性注意力模型，而且改造成本低到只做 SFT。",
+          "arxivUrl": "https://arxiv.org/abs/2612.33231",
+          "pdfUrl": "https://arxiv.org/pdf/2612.33231.pdf",
+          "index": 10,
+          "takeaway": "给 Gated DeltaNet 加双向与草稿记忆，混合模型也能做块扩散并行生成。",
+          "keyExperiment": "HALO-9B 仅用轻量 SFT 即超过 100B 的 LLaDA-2.1-flash。"
+        }
+      ]
+    }
+  ]
+}
