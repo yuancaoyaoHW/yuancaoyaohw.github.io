@@ -1,0 +1,335 @@
+{
+  "date": "2026-12-24",
+  "title": "2026-12-24 论文精选",
+  "lede": "今日主线是把 KV cache 的“放”与“搬”做成可调度资源：分层缓存把完整 KV 留在主机 DRAM、按 socket 切分主机内存让 KV 重载跑满八条 PCIe 链路、多智能体之间只交接接收方真正需要的 KV；架构侧则有 MoE 专家放置从 token 均衡转向在线跟踪、低带宽下的流水线通信协议与智能体的细粒度 GPU 分区调度。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 544
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "DemandKV: Learned Sparse Attention with Tiered KV Caching for LLM Serving",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-23",
+          "authors": "Chao Fei, Panos Kalnis",
+          "institutions": "KAUST",
+          "abstract": "多轮 LLM 应用（编码智能体、工具调用、文档助手）会不断累积 KV cache，常常撑爆 GPU HBM。把完整 KV 历史卸载到主机 DRAM 容量足够，但稠密注意力会卡在慢得多 PCIe 链路上。DemandKV 把冻结权重上的学习式稀疏注意力与按需分页的主机—GPU KV 缓存结合起来：完整 KV 历史留在主机 DRAM，GPU HBM 中每 token 每 KV 头只保留 68 B 路由索引（BF16 KV 的 6.6%–13.3%）。为免微调保精度，路由器把 token 语义与相对位置解耦建模、给敏感层分配更大预算，并用滑动 value 均值补回未选中的背景 token。相邻解码步复用大部分活跃 token，小容量 HBM 热缓存即可命中多数读；GPU kernel 把缺失页从主机 DRAM 与计算并行取回，并原地复用主机前缀、无需整体重载。",
+          "contributions": [
+            "提出稀疏注意力 + 分级 KV 缓存的服务系统：完整 KV 留在主机 DRAM，HBM 只保留 68 B/头的路由索引（BF16 KV 的 6.6%–13.3%）。",
+            "免微调保精度：路由器解耦 token 语义与相对位置、按层分配检索预算，并用滑动 value 均值恢复被丢弃的背景 token。",
+            "利用相邻解码步的 token 复用做小热缓存，GPU kernel 与计算并行抓取缺失页，并原地复用主机前缀避免批量重载。"
+          ],
+          "conclusions": [
+            "在 27B–109B 的 hybrid、MoE 与 dense 模型上、五个基准的宏平均精度与 Full-KV 持平。",
+            "SLO 合规请求容量相对纯 HBM 引擎最高提升 1.81×，goodput 比 SGLang-HiCache 高 1.23–3.39×。"
+          ],
+          "experiments": [
+            "4×H200 GPU 上覆盖 27B 至 109B 的 hybrid、MoE、dense 模型，五个基准的宏平均精度与 Full-KV 一致。",
+            "SLO 合规请求容量最高提升 1.81×（相对 HBM-only 引擎）；goodput 比 SGLang-HiCache 高 1.23–3.39×，比 vLLM-Offload 高 4.4–36.4×。"
+          ],
+          "significance": "证明学习式稀疏注意力与按需分页的分级 KV 缓存可以叠加，在精度不降的前提下把多轮长上下文的 KV 容量成本交给主机 DRAM。",
+          "arxivUrl": "https://arxiv.org/abs/2612.35756",
+          "pdfUrl": "https://arxiv.org/pdf/2612.35756.pdf",
+          "takeaway": "稀疏注意力让主机内存承担容量、HBM 只放路由索引，多轮 serving 的精度不降而请求容量最高多 1.81×。",
+          "keyExperiment": "4×H200 上 27B–109B 模型五基准精度持平 Full-KV，goodput 比 SGLang-HiCache 高 1.23–3.39×、比 vLLM-Offload 高 4.4–36.4×。",
+          "index": 1
+        },
+        {
+          "title": "Sluice: Scheduling Host Memory for KV-Cache Reloads on Multi-GPU Nodes",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-23",
+          "authors": "Achref Rebai, Marco Canini",
+          "institutions": "KAUST",
+          "abstract": "长上下文服务把非活跃会话的 KV cache 留在主机内存，会话返回时再重载回 GPU。在 PCIe 连接的 GPU 服务器上重载已主导首 token 时间：8-GPU Blackwell B300 节点上占 TTFT 的 64%–95%，因为四代之间单 GPU 算力涨了 18×，主机链路只涨了 4×。重载只用自家 GPU 的链路，其它链路大多闲置；但现有多路径方案只跑到 442 GB/s 中的 245 GB/s。作者指出瓶颈是主机内存系统：固定页缓存落在单个 socket 时，决定速率的是该 socket 的 DRAM 而不是互连；读写共享这一内存，后台卸载会拖慢延迟敏感的重载。Sluice 因此把主机内存当作调度资源：固定 KV 池按 socket 切开、每部分走本地 socket 的链路读回，并让重载优先于卸载。它运行在 KV 管理层内部：唯一既分配内存、又知道谁在等哪次搬运的层。",
+          "contributions": [
+            "量化瓶颈来源：多 GPU 节点上 KV 重载占 TTFT 的 64%–95%，限速的是单 socket 的主机内存系统而非互连带宽。",
+            "把主机内存当作调度对象：固定 KV 池按 socket 切分、每部分走本地链路，并给重载高于卸载的优先级。",
+            "实现落在 KV 管理层内部，同时掌握内存分配与传输的等待者信息，无需改动上层服务逻辑。"
+          ],
+          "conclusions": [
+            "在 8-GPU Blackwell B300 节点上达到 428 GB/s，为其八条链路理论上限 442 GB/s 的 97%。",
+            "重载请求的中位 TTFT 相对直接传输降低 4.3–4.4×，相对忽略放置的转发方案降低 1.48–1.86×。"
+          ],
+          "experiments": [
+            "8-GPU Blackwell B300 节点上实测达到 428 GB/s，为八条链路可用带宽（442 GB/s）的 97%，超过已有转发系统的 245 GB/s。",
+            "八引擎按生产 trace 的到达时间重放多轮会话：重载请求中位 TTFT 降低 4.3–4.4×；按需加载模型的冷启动 TTFT 降低 6.2–6.7×。"
+          ],
+          "significance": "把多 GPU 节点上被忽视的主机内存 numa 布局与读写竞争显式纳入调度，让 KV 重载真正吃满所有 PCIe 链路。",
+          "arxivUrl": "https://arxiv.org/abs/2612.36934",
+          "pdfUrl": "https://arxiv.org/pdf/2612.36934.pdf",
+          "takeaway": "KV 重载的瓶颈不在 PCIe 链路而在主机内存 socket，按 socket 切分并让重载优先即可跑满 97% 链路带宽。",
+          "keyExperiment": "8×B300 上达到 428/442 GB/s（97%），重载中位 TTFT 降 4.3–4.4×，冷启动 TTFT 降 6.2–6.7×。",
+          "index": 2
+        },
+        {
+          "title": "AttuneKV: Receiver-Aware KV-Cache Handoff for Efficient Multi-Agent Inference",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-23",
+          "authors": "Hung-Chun Lin, Ching-Lun Tai, Cheng-Yeh Chen, Yuan-Hsiang Lu, Raghupathy Sivakumar",
+          "institutions": "Georgia Institute of Technology, Independent Researcher",
+          "abstract": "多智能体 LLM 系统频繁处理其它智能体生成的消息。若各智能体共享同一模型，发送方的 KV cache 可迁移过来以避免重复 prefill，但导入的缓存是上下文相关的，未必与接收方上下文匹配；接收方在解码时也可能只需要消息的一部分。因此 KV 交接包含两个接收方侧的决策：在哪里花重算、保留哪些传入条目。AttuneKV 是首个同时把接收方 TTFT 与内存压到稠密 prefill 以下的方法：它只前转消息之后的第一个接收方 token，且在任何重算之前完成；用逐层注意力为消息位置排重算优先级，用移除每个条目造成的注意力输出变化排保留优先级，同一观测同时支撑两个决策，既不需前转消息位置做选择，也不需维护常驻 KV 参考池。",
+          "contributions": [
+            "把 KV 交接形式化为接收方侧的两项资源决策——重算花在哪里、哪些传入 KV 留在内存，并同时优化 TTFT 与内存。",
+            "只前转消息后第一个接收方 token：用逐层注意力排重算优先级、用移除条目的注意力输出变化排保留优先级，一次观测支撑两件事。",
+            "无需前转消息位置做选择，也不维护常驻 KV 参考池，避免 KVCOMM 那类约 24 GiB 的 anchor 池开销。"
+          ],
+          "conclusions": [
+            "12,288 个传入 token 时 TTFT 比稠密 prefill 快 2.92×，比 RelayCaching 快 1.45×、比 CacheBlend 快 1.12×。",
+            "消息 KV 内存降到稠密 prefill/CacheBlend/RelayCaching 的 1/2（0.75 vs 1.50 GiB），精度最大跌幅仅 3.56 个百分点。"
+          ],
+          "experiments": [
+            "12,288 传入 token：TTFT 相对稠密 prefill 加速 2.92×，相对 RelayCaching 1.45×，相对 CacheBlend 1.12×。",
+            "KV 交接内存相对三者降低 2.0×（0.75 vs 1.50 GiB）；约 10K 输入的长消息负载精度 76.95% 对稠密 77.10%，数学/知识/代码三类任务最大跌幅 3.56 pp。"
+          ],
+          "significance": "多智能体共享模型时的 KV 交接不再是简单拷贝——把接收方的注意力证据用起来，可以在更小内存下拿到更快的首 token。",
+          "arxivUrl": "https://arxiv.org/abs/2612.37607",
+          "pdfUrl": "https://arxiv.org/pdf/2612.37607.pdf",
+          "takeaway": "只需消息后第一个接收方 token 就能同时决定重算与保留，TTFT 快 2.92× 而 KV 内存减半。",
+          "keyExperiment": "12K 传入 token：TTFT 2.92×（vs 稠密 prefill），消息 KV 0.75 vs 1.50 GiB，精度 76.95% vs 77.10%。",
+          "index": 3
+        },
+        {
+          "title": "Extending Kernel Fusion of Dynamic Shapes in PyTorch",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-23",
+          "authors": "Joshveer Grewal, Cyrus Desai, Eric Ni, Sam Desai",
+          "institutions": "University of Michigan",
+          "abstract": "机器学习负载经常出现变长序列、变 batch 与变分辨率。PyTorch 通过符号维度支持这类动态形状，但 TorchInductor 生成的 kernel 数量仍比等价的静态形状多，带来额外访存与 Kernel 启动开销。作者追踪这些“漏掉的融合”，把修复归为四类：编译器已记录却没用上的等式、只对部分输入成立的等式、被形状事实证明为平凡的操作、以及配套基础设施。第一类现在每条融合决策都走一个查形状事实的统一检查；第二类由调度器为收益最大的受阻融合加守卫，并保留未融合图作为回退。26 条形状可证的重写都减少了 Apple M5 上的 Metal kernel 启动次数，最高加速 9.17×，其中 23 条同时缩短编译时间；在 A40 与 RTX PRO 6000 Blackwell 上，把归一化张量切成注意力头变快 1.17–1.30×（Blackwell 大张量最高 2.32×）。",
+          "contributions": [
+            "把 TorchInductor 在动态形状下漏掉的融合归为四类（已记录未使用的等式、条件等式、可证平凡操作、基础设施），并给出系统性修复。",
+            "所有融合决策统一走“查已记录形状事实”的单点检查；对仅部分输入成立的融合加调度守卫并保留未融合回退图。",
+            "26 条形状可证重写均在 Apple M5 上减少 Metal kernel 启动，23 条同时缩短编译时间，说明收益不止于运行时。"
+          ],
+          "conclusions": [
+            "26 条形状可证的重写都减少了 Apple M5 的 Metal kernel 启动数，最高加速 9.17×，23 条同时缩短编译时间。",
+            "NVIDIA A40 与 RTX PRO 6000 Blackwell 上，把归一化张量切成注意力头在中等张量快 1.17–1.30×，Blackwell 大张量最高 2.32×。"
+          ],
+          "experiments": [
+            "Apple M5 上 26 条重写均减少 Metal kernel 启动次数，最高 9.17× 加速，23 条同时缩短编译时间。",
+            "A40 与 RTX PRO 6000 Blackwell：把归一化张量切成注意力头，中等张量快 1.17–1.30×，Blackwell 大张量最高 2.32×。"
+          ],
+          "significance": "动态形状是编译式推理栈里长期被容忍的开销；把形状事实真正接入融合决策点，收益不需要新硬件。",
+          "arxivUrl": "https://arxiv.org/abs/2612.35687",
+          "pdfUrl": "https://arxiv.org/pdf/2612.35687.pdf",
+          "takeaway": "动态形状的漏融合大多是编译器明明记下了形状事实却没用，26 条小重写即可带来最高 9.17× 的 kernel 加速。",
+          "keyExperiment": "Apple M5 上 26 条重写全部减少 kernel 启动、最高 9.17×；Blackwell 上切分注意力头最高 2.32×。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "2DSD: Two-Dimensional Speculative Decoding for Looped Language Models",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-23",
+          "authors": "Minseo Kim, Arnav Chavan, Minhyuk Seo, Yuezhou Hu, Minjae Lee, Wonjun Kang, Michael W. Mahoney, Kurt Keutzer, Coleman Hooper, Amir Gholami",
+          "institutions": "UC Berkeley, FuriosaAI, ICSI, LBNL",
+          "abstract": "循环语言模型（looped LM）在不增加参数的前提下提高有效深度，但解码延迟与 KV cache 内存随循环次数线性增长。投机解码（SD）沿 token 维度廉价起草、由目标模型并行验证，而循环模型天然暴露两条投机轴：token 与深度。2DSD 正是面向循环模型的二维投机解码：它把早循环读出处的块级起草与循环执行的相互重叠结合起来，同时保持模型的贪心输出与采样分布不变；为进一步提升吞吐，还引入末循环 KV cache 共享以减少 KV 读取流量，必要时用轻量自蒸馏维持模型质量。",
+          "contributions": [
+            "指出循环模型有 token 与深度两条投机轴，并给出同时利用两者的二维投机解码框架 2DSD。",
+            "把早循环读出处的块级起草与循环执行重叠起来，同时严格保持模型的贪心输出与采样分布。",
+            "引入末循环 KV cache 共享以降低 KV 读取流量，并在需要时用轻量自蒸馏补回质量。"
+          ],
+          "conclusions": [
+            "在多种循环模型上，贪心解码几何平均吞吐最高 7.6×、采样最高 5.5× 于原生自回归解码。",
+            "长上下文与不同硬件平台上投机收益依然保持，同时减少了 KV cache 存储而精度不降。"
+          ],
+          "experiments": [
+            "多种循环模型上贪心解码几何平均吞吐最高 7.6×、采样最高 5.5×（相对原生 AR 解码）。",
+            "长上下文与跨硬件平台下收益持续，且 KV cache 存储下降而模型质量保持。"
+          ],
+          "significance": "把循环模型的“深度”当作可投机的第二维，让有效深度扩展在固定参数量下真正可用于推理。",
+          "arxivUrl": "https://arxiv.org/abs/2612.35772",
+          "pdfUrl": "https://arxiv.org/pdf/2612.35772.pdf",
+          "takeaway": "循环模型可以沿深度和 token 两个方向同时投机，贪心解码吞吐最高 7.6× 且分布不变。",
+          "keyExperiment": "贪心解码几何平均吞吐最高 7.6×、采样 5.5×；长上下文下收益仍保持。",
+          "index": 5
+        },
+        {
+          "title": "GroupIndex: Accelerating Sparse Attention via Learned Cross-Query Indexing",
+          "score": 4.6,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-23",
+          "authors": "Hong Liu, Junhan Shi, Lin Niu, Yi Su, Yuan Cheng, Guanghua Yu, Jianchen Zhu",
+          "institutions": "Tencent",
+          "abstract": "DeepSeek 稀疏注意力（DSA）让每个查询只关注少量 key，但其 indexer 仍要为每个查询扫描整个前缀，长上下文 prefill 中这一扫描可能成为主导开销。跨层复用选择、减少 indexer 头数带来的加速分别受层数与头数上限约束；过滤 key 块则用摘要分辨率换召回。跨相邻查询共享一次扫描没有这种固定上限——组宽可随查询相似度与上下文长度变化，但已有方法对组内查询取平均，组变宽就掉精度。作者证明该限制源于表示而非容量：共享扫描必须保留任一组员选中的每个 key，需要刻画每个 key 跨查询的最大相关性，而取平均会稀释个体信号。GroupIndex 训练一个 Surrogate Indexer 来恢复原生 indexer 逐查询选择的并集，联合学习按头的查询聚合与打分投影；训练离线使用缓存一次的激活与选择标签，不必加载主干模型；再用硬件感知流程为每层分别选组宽与候选预算。",
+          "contributions": [
+            "把跨查询共享索引的精度上限归因为表示方式（需 key 跨查询最大相关性而非查询均值），而不是容量不足。",
+            "提出 Surrogate Indexer：联合学习按头的查询聚合与打分投影，恢复原生 indexer 逐查询选择的并集，推理时每组只扫一次前缀。",
+            "离线训练只用缓存一次的激活与选择标签、不加载主干；硬件感知流程按层选择组宽与候选预算。"
+          ],
+          "conclusions": [
+            "在 DeepSeek-V4-Flash 上，LongBench-v2、LongMemEval、RULER 三个基准、64K 到 1M 上下文长度下与全扫描 indexer 精度持平。",
+            "1M token 时 indexer 最高加速 15.7×，端到端 prefill 最高加速 1.92×。"
+          ],
+          "experiments": [
+            "DeepSeek-V4-Flash 上 LongBench-v2 / LongMemEval / RULER 在 64K–1M 上下文与全扫描 indexer 精度持平。",
+            "1M token 上下文：indexer 最高 15.7×，端到端 prefill 最高 1.92×。"
+          ],
+          "significance": "稀疏注意力的下一步加速不在“少看 key”，而在“少扫前缀”——共享索引一旦用对表示，就没有层数/头数那种天花板。",
+          "arxivUrl": "https://arxiv.org/abs/2612.37542",
+          "pdfUrl": "https://arxiv.org/pdf/2612.37542.pdf",
+          "takeaway": "训练一个代理 indexer 学“并集”而非“均值”，1M 上下文下索引器快 15.7× 且精度不掉。",
+          "keyExperiment": "DeepSeek-V4-Flash 64K–1M 精度持平，1M 时 indexer 15.7×、端到端 prefill 1.92×。",
+          "index": 6
+        },
+        {
+          "title": "Agentic Optimization for Hardware-Aware Large Language Model Compression",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-23",
+          "authors": "Yingbing Huang, Tharun Adithya Srikrishnan, Steven K. Reinhardt, Deming Chen",
+          "institutions": "University of Illinois Urbana-Champaign, AMD",
+          "abstract": "LLM 压缩策略可以组合权重量化、低秩 KV 表示与稀疏注意力，这些选择同时影响精度与推理效率，且权衡随模型、负载、部署目标而变。作者提出 Agentic Compression Optimizer（ACO）做权重与注意力的联合压缩：由 LLM 根据实测反馈决定下一步往哪搜索，再由确定性过程选出满足兼容性约束的压缩策略。由于规划器选的是搜索方向而非配置取值，其动作数不随搜索空间膨胀；不同压缩方法的可用设置、兼容约束与评测后端都注册在共享注册表里。案例研究把权重量化、低秩 KV 压缩与 BLASST 稀疏注意力组合，在 Qwen3-8B、Llama-3-8B、GPT-OSS-20B 的 8K/32K 场景下与穷举实测的 oracle 对比，且只对“不同策略的评测次数”计费。",
+          "contributions": [
+            "提出 ACO：LLM 依据实测反馈决定搜索方向，再确定性挑选满足兼容约束的压缩策略，动作空间不随配置空间增长。",
+            "用共享注册表编码各压缩方法的可用设置、兼容约束与评测后端，可随方法/负载切换而在同一框架内复用。",
+            "以权重量化 + 低秩 KV + BLASST 稀疏注意力为案例，与穷举 oracle、MOTPE 贝叶斯优化、OPRO 提示优化三方对比。"
+          ],
+          "conclusions": [
+            "Qwen3-8B 主研究中 ACO 每次运行都找回全部四个 Pareto 最优策略，GPU 时间仅为全空间实测的 19%。",
+            "五种模型/上下文设置下可行且近优的策略均多于 MOTPE 与 OPRO；每次 LLM 调用评估四个策略使规划调用与 token 降 75%。"
+          ],
+          "experiments": [
+            "Qwen3-8B：每次运行都恢复全部 4 个 Pareto 最优策略，耗用全空间实测 GPU 时间的 19%。",
+            "五种模型/上下文设置下可行与近优策略数量超过 multi-objective BO（MOTPE）与 OPRO；每次 LLM 调用评估 4 个策略使规划调用与 token 降 75%。",
+            "GPT-OSS-20B @32K：所选策略在满足留出精度约束下把 prefill 延迟降 29.9%。"
+          ],
+          "significance": "压缩策略搜索从“人工网格 + 贝叶斯优化”走向 LLM 引导的方向性搜索，显著压缩试错成本。",
+          "arxivUrl": "https://arxiv.org/abs/2612.36110",
+          "pdfUrl": "https://arxiv.org/pdf/2612.36110.pdf",
+          "takeaway": "LLM 只需要选搜索方向而非配置值，19% 的 GPU 时间就找回全部 Pareto 最优压缩策略。",
+          "keyExperiment": "Qwen3-8B 用 19% GPU 时间恢复 4/4 Pareto 最优；GPT-OSS-20B @32K prefill 延迟降 29.9%。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Beyond Token Balance: Chasing the Drifting Optimum of Expert Placement in MoE Serving",
+          "score": 4.6,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-23",
+          "authors": "Yicheng Xing, Xiayi Wang, Dahu Feng, Jianan Zhang, Yuping Zhao, Rong Zhao",
+          "institutions": "Tsinghua University, Peking University",
+          "abstract": "MoE 模型服务依赖专家并行：专家被分到各个 rank，每个 MoE 层执行 Dispatch、专家计算、Combine 三段。生产系统通常按近期窗口内每 rank 的 token 数均衡来调专家放置（哪个专家放哪个 rank）。作者在真实硬件上实测发现 token 均衡会给放置排出错误的名次：在 8×A100 与 8×RTX 3090 上，最快的放置往往比最均衡的候选远不均衡。原因是放置的延迟取决于它诱发的计算与通信在该平台上的相互作用，而不只是 token 数；同时服务负载在 token、请求、语义三个时间尺度上漂移，即便是好的放置也会变旧，专家放置因此变成在线跟踪问题。系统据此做三件事：用评估器估计候选放置的延迟、由优化器快速找出低延迟放置；利用三个尺度的漂移信号预判、跟踪并吸收负载变化，同时主动调度到达的请求；在 vLLM 中实现。",
+          "contributions": [
+            "实测推翻“token 均衡即最优放置”的生产惯例：8×A100 与 8×RTX 3090 上最快的放置通常远不如最均衡候选均衡。",
+            "给出放置延迟评估器 + 优化器，并把专家放置重新表述为在 token/请求/语义三个时间尺度上的在线跟踪问题。",
+            "在 vLLM 中实现，利用漂移信号提前吸收负载变化并主动调度请求。"
+          ],
+          "conclusions": [
+            "8×A100 SXM、8×RTX 3090 与晶圆级芯片上，端到端延迟相对 token 均衡放置分别降低 18.0%、43.4%、22.2%。",
+            "放置的延迟由计算与通信在目标平台上的交互决定，token 数不足以排序；负载的漂移使放置必须持续在线更新。"
+          ],
+          "experiments": [
+            "8×A100 SXM 上端到端延迟降低 18.0%，8×RTX 3090 降低 43.4%，晶圆级芯片降低 22.2%（均相对 token 均衡放置）。",
+            "在 8×A100 与 8×RTX 3090 上测量：最快放置的 token 均衡度显著低于最均衡候选，证明 token 计数无法排序放置。"
+          ],
+          "significance": "MoE 服务的核心调度对象不是“谁承担多少 token”，而是放置诱发的计算—通信交互，且它一直在漂。",
+          "arxivUrl": "https://arxiv.org/abs/2612.37069",
+          "pdfUrl": "https://arxiv.org/pdf/2612.37069.pdf",
+          "takeaway": "token 均衡会选错专家放置，按实测延迟在线跟踪漂移可把端到端延迟降 18%–43%。",
+          "keyExperiment": "相对 token 均衡放置：8×A100 延迟 -18.0%、8×RTX 3090 -43.4%、晶圆级芯片 -22.2%。",
+          "index": 8
+        },
+        {
+          "title": "CoverPipe: A New Communication Protocol for Low-Bandwidth Pipeline Parallelism",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-23",
+          "authors": "Hyunji Jung, Jinseok Chung, Namhoon Lee",
+          "institutions": "POSTECH",
+          "abstract": "流水并行把大模型切到多张加速器上以突破单设备显存限制，但在带宽受限网络下阶段间通信成为严重瓶颈。近期的极端压缩技术看似能减少通信量，作者却揭示了一个结构性缺陷：它们把表示投影到静态、与数据无关的子空间，严重限制表示能力，并让正交的隐维度得不到梯度更新。文章在统一分析框架下从理论与实验两方面说明固定投影会损害可训练性。为此提出基于输入自适应稀疏化的流水并行训练方案 CoverPipe：在关键路径上按样本动态保留显著特征，同时把残差部分放在空闲通信窗口中异步传输，从而恢复完整表示能力与梯度流。",
+          "contributions": [
+            "指出极端压缩的流水线通信的结构性缺陷：静态且数据无关的投影会饿死正交隐维度的梯度，损害可训练性，并给出统一分析框架。",
+            "提出 CoverPipe：关键路径上按样本自适应稀疏化保留显著特征，残差分量在通信空闲窗口异步传输。",
+            "在 60–500 Mbps 商品网络上验证标准与 MoE Transformer 负载，覆盖 8× 至 128× 压缩比与最多 1B 参数模型。"
+          ],
+          "conclusions": [
+            "在 60–500 Mbps 网络、8× 到 128× 压缩比下，CoverPipe 的实际耗时收敛均优于未压缩基线与已有压缩方法。",
+            "Chinchilla 最优训练预算下跨压缩比稳定胜出，最多 1B 参数模型上同样保持稳健。"
+          ],
+          "experiments": [
+            "60–500 Mbps 网络上的标准与 MoE Transformer 负载：实际耗时收敛优于未压缩与压缩基线，同时保持高吞吐。",
+            "Chinchilla 最优训练预算下，8×–128× 压缩比全线优于现有压缩方法；1B 参数模型上结论依然成立。"
+          ],
+          "significance": "低带宽流水线并行不是越压越好——压缩必须保留梯度能被更新的方向，否则省下的带宽会变成训不动的模型。",
+          "arxivUrl": "https://arxiv.org/abs/2612.36109",
+          "pdfUrl": "https://arxiv.org/pdf/2612.36109.pdf",
+          "takeaway": "静态投影压缩会饿死正交隐维度的梯度，自适应稀疏 + 残差异步补齐可在 60–500 Mbps 上跑赢未压缩基线。",
+          "keyExperiment": "60–500 Mbps 网络、8×–128× 压缩比下实际耗时收敛全面优于未压缩与压缩基线，验证到 1B 参数。",
+          "index": 9
+        },
+        {
+          "title": "SAGER: Fine-Grained and Dynamic GPU Scheduling for SLM-Agent Serving",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-23",
+          "authors": "Hyejung Hwang, Jaeyoung Sim, Yuhsing Li, Ganghyun Kim, Chaerim Lim, Rathijit Sen, Jinkyu Jeong, Sangming Jung, Dongwook Kim, Takki Yu, Kwanghyun Park",
+          "institutions": "Yonsei University, Microsoft Gray Systems Lab, SK Telecom",
+          "abstract": "小模型（SLM）智能体通过一连串语言模型调用完成复杂任务，而每次调用的算力需求在整个执行过程中不断变化：智能体会话从轻量规划走向长上下文推理，GPU 需求随之迁移，静态资源分配越来越低效。现有服务系统无法响应这种运行时变化，造成资源失衡、等待过长与响应性下降。本文提出 SAGER，一个细粒度 GPU 资源调度框架，为共享 GPU 的 SLM 智能体服务协同决定调用放置与 GPU 分区分配，使请求调度与 GPU 资源供给联动，持续把服务容量对齐到变化中的负载需求，从而减少资源争用、改善响应性。作者在 Kubernetes 上用 NVIDIA Multi-Instance GPU 实现，并以当前最好的 SLM 与智能体负载评测。",
+          "contributions": [
+            "把 SLM 智能体服务的资源难题定位为会话内需求漂移：从轻量规划到长上下文推理，GPU 需求在运行时不断变化。",
+            "提出 SAGER，把请求调度与 GPU 资源供给一起决策：联合确定调用放置与 GPU 分区分配，持续对齐容量与需求。",
+            "在 Kubernetes 上用 NVIDIA MIG 实现，面向共享 GPU 的智能体服务部署。"
+          ],
+          "conclusions": [
+            "动态负载下每次调用延迟最高降低 44.9×，并持续满足延迟目标。",
+            "在动态负载下始终达成延迟目标，优于静态与粗粒度基线。"
+          ],
+          "experiments": [
+            "基于 Kubernetes + NVIDIA MIG，使用当前最好的 SLM 与智能体负载：每次调用延迟最高降低 44.9×。",
+            "动态负载下持续满足延迟目标（SLO），相对静态分配与粗粒度基线均有明显优势。"
+          ],
+          "significance": "智能体负载的算力需求在会话内就会变，GPU 分区必须当作可动态重配的资源而非一次性分配。",
+          "arxivUrl": "https://arxiv.org/abs/2612.36498",
+          "pdfUrl": "https://arxiv.org/pdf/2612.36498.pdf",
+          "takeaway": "把调用放置与 MIG 分区分配一起调度，动态智能体负载下每次调用延迟最高降 44.9×。",
+          "keyExperiment": "Kubernetes + MIG 实测：动态负载下每调用延迟最高 -44.9×，并持续满足延迟目标。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
