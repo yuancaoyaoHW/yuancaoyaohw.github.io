@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-25",
+  "title": "2026-12-25 论文精选",
+  "lede": "今日头条是 KV 缓存的三条战线：外挂路由头免重训做稀疏注意力、去聚合服务把 KV 副本统一成独占层级、以及把存储 I/O 与 GPU 准入合并调度；硬件侧则看到 chiplet GPU 的跨 die 干扰与跨五代 GPU 的精确 top-K 选择，训练侧是异步 RL 的节点配比科学。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 509
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "KVQSA: Lightweight Query-Selective Attention Heads for Zero-Backbone-Training Local Long-Context LLM Acceleration",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.CL",
+          "date": "2026-12-24",
+          "authors": "Zixing Wang, Zhuo Chen, Di Chai, Leye Wang",
+          "institutions": "Peking University, Northwestern Polytechnical University, Shanghai University of Finance and Economics",
+          "abstract": "长上下文解码在消费级与工作站 GPU 上被 KV 缓存带宽卡住：原生稀疏注意力（NSA、MoBA）需要昂贵的预训练或微调，而数据中心蒸馏方案面向多 GPU BF16、1M–10M 规模，单卡量化 KV 部署基本空白。作者提出 KVQSA：冻结 100% 主干权重，在稠密与混合模型上外挂轻量 Query-Selective Attention 块路由头（新增参数 <0.2%，30B 模型仅 +106 MiB FP16），用 6 篇无标注 8K 文档按层做 KL 蒸馏，8 张 A100 上 20.2 秒完成。配套融合块稀疏 CUDA kernel 支持 FP16、Q8_0、Q4_0 KV 缓存与 Hadamard 旋转对齐，O(1) 增量 r=4 池化带来 97% 的 CUDA Graph 复用，支持零拷贝 PCIe host-KV 卸载。",
+          "contributions": [
+            "零主干训练的路由头外挂方案：固定全部基础权重，仅加 <0.2% 参数的 QSA 头，20.2 秒逐层 KL 蒸馏即可上线。",
+            "配套块稀疏 CUDA kernel 覆盖 FP16/Q8_0/Q4_0 KV 与 Hadamard 对齐，并提供 O(1) 增量池化与零拷贝 PCIe host-KV 卸载。",
+            "在单卡量化 KV 场景给出 1M 上下文实测：解码维持 49.85→47.71 tok/s，且 1058 个配对问题上与稠密注意力基本对齐。"
+          ],
+          "conclusions": [
+            "冻结主干加轻量路由头，可以在消费级单卡上做长上下文加速而几乎不掉精度（相对保留 99.3%–99.5%）。",
+            "收益方向双向存在小幅权衡：GPQA Diamond 降 3.0 个百分点，而 LongBench-v2 代码与 LiveCodeBench 升约 2.0 个百分点。"
+          ],
+          "experiments": [
+            "Muse-Glimmer-1.5-30B 上 1M 上下文：GPU-KV 解码加速 5.18×，prefill 1.63×，显存占用 24.43 GB。",
+            "8K 到 1M 上下文解码吞吐 49.85→47.71 tok/s；PCIe host-KV 卸载下 512K 达 48.89× 加速。",
+            "1058 对问题（260 长上下文 + 798 推理/代码）相对稠密注意力保留 99.3%–99.5%。"
+          ],
+          "significance": "把稀疏注意力的改造成本从预训练降到 20 秒蒸馏，让消费级单卡也能跑百万上下文。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38596",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38596.pdf",
+          "index": 1,
+          "takeaway": "长上下文加速不必重训主干：外挂 <0.2% 参数的块路由头，20 秒蒸馏换来 1M 上下文的 5.18× 解码加速。",
+          "keyExperiment": "1M 上下文、24.43 GB 显存下 GPU-KV 解码加速 5.18×、prefill 1.63×，质量相对保留 99.3%–99.5%。"
+        },
+        {
+          "title": "Atrium: Toward Oracle-Level KV Cache Management",
+          "score": 4.7,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-24",
+          "authors": "Yangmin Li, Mingyuan Ma, Zheyu Fu, Yueying Li, Pantea Zardoshti 等",
+          "institutions": "NVIDIA",
+          "abstract": "代理式会话每一轮都会重发全部历史，去聚合（disaggregated）LLM 服务里 prefill 必须重算 KV 状态已不在缓存中的每个输入 token，吞吐因此被缓存命中率决定，而命中率取决于系统能在 prefill 可读的地方存下多少不同 KV 块。现有缓存没有把 GPU 与主机内存当一个缓存管：引擎缓存是单机私有的，引擎背后的共享存储把同一轮 KV 存两三份，decode GPU 要么丢掉刚收到的 KV、要么自己独占。作者注意到去聚合服务本来就在做独占式缓存层级所需的数据搬运——它要把每段 prompt 的 KV 从 prefill 交给 decode。Atrium 就让 decode 收到的那份成为每个块的唯一主副本：存一轮不搬字节、运行中请求的 KV 只计一次；一个目录跨两个阶段的 HBM 与主机内存统一放置、降级与驱逐，任何 prefill GPU 用单边传输读取。",
+          "contributions": [
+            "把 decode 收到的副本定为唯一主副本，形成跨 prefill/decode 的独占式 KV 缓存层级，存储一轮请求不产生额外字节搬运。",
+            "一个全局目录在两侧 HBM 与主机内存间做放置、降级、驱逐，prefill GPU 以单边传输读取，请求内 KV 只计一次容量。",
+            "以 oracle 命中率（单缓存 + 全系统 KV 容量）为优化目标，并在两套引擎、两套 NVL72 上完整评测。"
+          ],
+          "conclusions": [
+            "去聚合服务已有的 KV 搬运就是独占缓存所需的动作，只要重新定义副本所有权，就能把命中率做到接近理论上界。",
+            "命中率达到 oracle 的 99.1%–100.0%，且 decode 饱和时对步时影响小于 1%，说明管理开销几乎为零。"
+          ],
+          "experiments": [
+            "两套引擎、两套 NVL72 上命中率 99.1%–100.0% of oracle；decode 饱和时步时变化 <1%。",
+            "GB300 NVL72 上接入 Atrium 的 TensorRT-LLM 峰值吞吐为未接入的 1.48×。",
+            "Vera Rubin NVL72 上接入 Atrium 的 SGLang 峰值吞吐为未接入的 1.68×。"
+          ],
+          "significance": "把去聚合推理的 KV 缓存从各引擎私有副本升级为系统级独占层级，命中率逼近理论极限。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38356",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38356.pdf",
+          "index": 2,
+          "takeaway": "去聚合服务本来就搬一遍 KV，把 decode 收到的副本定为唯一主副本，命中率就逼近 oracle，吞吐 1.48–1.68×。",
+          "keyExperiment": "GB300 NVL72 上 TensorRT-LLM 吞吐 1.48×、Vera Rubin NVL72 上 SGLang 1.68×，命中率 99.1%–100.0% of oracle。"
+        },
+        {
+          "title": "SluiceKV: Coordinating KV Cache I/O and GPU Admission in LLM Serving",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-24",
+          "authors": "Zhuofan Zhao, Yang Xu, Hongli Xu, Yonghai Gong",
+          "institutions": "University of Science and Technology of China",
+          "abstract": "分层 KV 缓存用来降首 token 延迟（TTFT），但从 SSD 取 KV 可能比重算还慢：SGLang 用预取超时回退到重算，但阻塞读仍可能把服务器随后就丢弃的页取回来，即便及时取回的页也可能在使用前被逐出 DRAM；命中率与总读放大这类聚合指标掩盖了传输丢弃与使用前驱逐的区别。作者在两个负载上发现策略反转：Mooncake 负载由传输丢弃主导时，停掉慢读比重启就绪请求提升更多 goodput；驱逐主导时结论相反。据此提出 SluiceKV 控制面，为不同 TTFT 目标的请求协调存储 I/O 与 GPU 准入：Page Lifecycle Ledger 区分传输丢弃与使用前驱逐，只在观察到驱逐后才推进就绪请求并按紧迫请求等待时间限流；StreamRelease 在张量并行各 rank 间协调提前停止并保留共同确认的最长连续前缀；后台写按块切分让读插队。",
+          "contributions": [
+            "量化区分传输丢弃与使用前驱逐，并指出哪种浪费主导会反转调度策略，解释了聚合指标为何失效。",
+            "Page Lifecycle Ledger 记录页生命周期，配合按紧迫请求等待时间限流的准入控制；StreamRelease 做跨张量并行 rank 的读早停与最长连续前缀对齐。",
+            "后台写分块使读可穿行，形成读写协同的 KV I/O 调度。"
+          ],
+          "conclusions": [
+            "KV 取回优化的对象是“取来却没被用掉”的流量，而非命中率本身，且策略须随浪费类型自适应切换。",
+            "收益伴随代价：写放大上升、每请求最长 token 间隔的 95 分位变差。"
+          ],
+          "experiments": [
+            "Llama 3.1 8B + SATA SSD 上平均 TTFT 达标率由 SGLang 原生 write-through 的 91.46% 提升到 94.38%。",
+            "磁盘读量下降 37.4%，写量上升。",
+            "在三模型上评测，并暴露出 p95 最长 token 间隔变差的副作用。"
+          ],
+          "significance": "把 KV 缓存的存储 I/O 与 GPU 准入合并成一个控制面，纠正了只看命中率的调度直觉。",
+          "arxivUrl": "https://arxiv.org/abs/2612.39579",
+          "pdfUrl": "https://arxiv.org/pdf/2612.39579.pdf",
+          "index": 3,
+          "takeaway": "KV 从 SSD 取回常是白取：先分清传输丢弃与使用前驱逐，再决定停读、限流还是提前停止——TTFT 达标率 91.46%→94.38%，读量 −37.4%。",
+          "keyExperiment": "Llama 3.1 8B 上 TTFT 达标率 91.46%→94.38%，磁盘读量降 37.4%。"
+        },
+        {
+          "title": "Asynchronous RL Done Right: Balance the Nodes Before Bounding Staleness",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-24",
+          "authors": "Kazuki Fujii, Hayate Iso, Yueying Li, Pavani Majety, Pantea Zardoshti 等",
+          "institutions": "NVIDIA",
+          "abstract": "去聚合异步 RL 把训练与 rollout 分到专用 GPU 节点上以降低空闲时间，但陈旧数据如何影响稳定性仍不清楚。已有工作盯着最大权重陈旧度这类上界，而实际数据陈旧度取决于 trainer 消费速率与 rollout 生成速率的平衡，也就是训练节点与 rollout 节点的配比。作者用稳态排队关系刻画节点配比如何在训练受限与 rollout 受限两个区间之间切换，并决定步时与陈旧度，在 59 次推理 RL（Qwen3-4B、Qwen3-30B-A3B）与多轮 agentic RL 上验证。结论是：一旦 rollout 再生不再限制批次供给，放松陈旧度上界在两个区间都不带来吞吐收益，在训练受限区间反而增加陈旧度，而上界过紧会丢弃已完成 rollout；应先平衡节点配比，再把上界当安全阀。",
+          "contributions": [
+            "用稳态排队关系把节点配比、步时与数据陈旧度统一起来，划分训练受限与 rollout 受限两个区间并给出解析刻画。",
+            "59 次运行实证：平衡配比相对训练受限配置提升稳态更新吞吐 1.80–2.15×，并给出“先配比后上界”的两步调参法。",
+            "提出按早期步均值归一化的 train–rollout 对数概率失配指标，在全部 8 次崩塌前提前预警，且样本级损失比 token 级更耐陈旧。"
+          ],
+          "conclusions": [
+            "节点配比是首要旋钮，陈旧度上界只是安全保障；配比失衡时放松上界既不加吞吐还加陈旧度。",
+            "多轮 agentic RL 呈现同样的瓶颈与排队行为，在飞并发越高缓冲区空等造成的陈旧度越大。"
+          ],
+          "experiments": [
+            "推理 RL 中平衡配比：稳态更新吞吐 1.80–2.15×，300 步墙钟缩短 1.70–2.11×，达到目标 AIME 精度的时间加速 1.47–2.24×。",
+            "59 次运行中 8 次崩塌全部发生在训练受限且陈旧度 >15 的配置；平衡点 rollout 侧陈旧度约 2–3。",
+            "对数概率失配指标提前预警全部 8 次崩塌，早于训练奖励下降。"
+          ],
+          "significance": "把异步 RL 的稳定性从“猜陈旧度上界”变成可计算的节点配比问题。",
+          "arxivUrl": "https://arxiv.org/abs/2612.39594",
+          "pdfUrl": "https://arxiv.org/pdf/2612.39594.pdf",
+          "index": 4,
+          "takeaway": "异步 RL 先配节点数再设陈旧度上界：平衡配比带来 1.80–2.15× 更新吞吐，陈旧度压在 2–3，崩塌全在训练受限且陈旧度 >15 一侧。",
+          "keyExperiment": "平衡配比吞吐 1.80–2.15×、300 步墙钟 −1.70–2.11×、达目标 AIME 精度快 1.47–2.24×，59 次运行 8 次崩塌均在训练受限侧。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "KDA: Kernel Design Agents",
+          "score": 4.5,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-24",
+          "authors": "Dongyun Zou, Yixin Dong, Junxian Guo, Song Bian, Hongyi Jin 等",
+          "institutions": "NVIDIA, Carnegie Mellon University, MIT, University of Washington",
+          "abstract": "作者提出 Kernel Design Agents（KDA），把编码代理放进一个递归改进环：token 写出更快的 kernel，更快的 kernel 又产出更多 token。三条来自生产级 kernel 工程的经验支撑设计：其一，实现便宜而定义与评估昂贵，KDA 把真实负载转成可执行任务契约，经共享 GPU 调度器与隔离裁判执行；其二，人的注意力稀缺，用 Python 工作流（Humanize）自动完成外层服务交接与内层优化环，让工程师只做关键决策；其三，专家知识仍值钱，精炼的硬件与 profiling 技能让代理在复杂 kernel 上变强且可跨 GPU 代际迁移。作者重点量化了 token 开销、技能对加速的增益，以及在端到端服务与公开竞赛中的表现。",
+          "contributions": [
+            "以可执行任务契约 + 共享 GPU 调度器 + 隔离裁判为核心，解决“实现便宜、定义与评估昂贵”的瓶颈。",
+            "用 Python 工作流自动化外层服务交接与内层优化环，并整理可跨代迁移的硬件与 profiling 技能。",
+            "开源框架与技能，并在端到端服务、竞赛与上游合并 PR 三个层面验证。"
+          ],
+          "conclusions": [
+            "编码代理优化 kernel 时必须先解决任务定义与裁判隔离，否则并行优化 16 个 kernel 的 token 成本迅速失控。",
+            "少量硬件与 profiling 专家知识能显著提升代理在复杂注意力与 MoE kernel 上的表现，且跨 GPU 代际可复用。"
+          ],
+          "experiments": [
+            "4 张 GB300 上并行优化 16 个服务 kernel：比直接派生子代理少 24.9% 输出 token、少 76.5% 未缓存输入 token。",
+            "5 个注意力任务上 Ralph Loop 比原生 /goal 几何平均加速高 13.9%；4 个复杂注意力/MoE 任务上技能在 5 个模型上均取得最快 kernel，几何平均最佳加速 +13.5%。",
+            "B300 端到端服务平均每输出 token 时间比 SGLang 好 1.13–1.42×（RTX 5090 上 1.08–1.17×）；Muse Spark 开放 kernel 挑战赛服务赛道第一（4.42×），MLSys’26 FlashInfer 竞赛三个 Full-Agent 赛道包揽前三，53 个 PR 合入上游。"
+          ],
+          "significance": "把 kernel 工程变成可契约化、可裁判、可复用的代理工作流，并给出可验证的生产收益。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38337",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38337.pdf",
+          "index": 5,
+          "takeaway": "“token 写 kernel、kernel 产 token”的闭环需要任务契约 + 隔离裁判 + 专家技能：16 个 kernel 并行省 76.5% 未缓存输入 token，端到端 TPOT 快 1.13–1.42×，53 个 PR 进 SGLang/FlashInfer。",
+          "keyExperiment": "B300 端到端 TPOT 较 SGLang 1.13–1.42×；并行优化 token 省 24.9%/76.5%；FlashInfer 竞赛三个 Full-Agent 赛道第一二三。"
+        },
+        {
+          "title": "PASTree: Pairwise-Scored Tree-Based Speculative Decoding for Block-Parallel Drafters",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-24",
+          "authors": "Soohyun Cha, Joonseok Oh, Jungwon Lee, Eunji Jeong, Jijoong Moon",
+          "institutions": "Samsung Research",
+          "abstract": "Block diffusion drafter 因起草开销低成为投机解码的当前最优，但要把候选项组织成树并不直白：与自回归 drafter 不同，它并行预测整块 token 而不以每个 token 为条件，所以已有工作只能用边缘概率建树。作者发现这类边缘概率使候选排序与父 token 无关（同一位置子节点权重相同），树里因此常错过正确 token。观察是近期 block diffusion drafter 内含相邻 token 对打分模块，其归一化输出可当作给定父 token 的一阶近似条件概率，据此提出 PASTree：免训练、用该近似概率给树节点打分的投机解码框架。系统侧作者还发现更高接受长度在生产服务框架里不直接变成加速，因为树验证的 attention 与 gated delta net 开销不可忽略，因此 PASTree 利用树拓扑重写了这两项验证算子。",
+          "contributions": [
+            "指出边缘概率建树的缺陷，改用 drafter 自带 pair-scoring 模块的归一化输出作近似条件概率来给树节点排序，全程免训练。",
+            "针对树验证瓶颈优化 attention 与 gated delta net 两项算子，使接受长度收益能落到端到端加速。",
+            "在 SGLang 中实现并跨模型、数据集与硬件平台评测。"
+          ],
+          "conclusions": [
+            "block-parallel drafter 的树搜索需要条件化的打分，否则树预算花在了不可能被接受的候选上。",
+            "投机解码的系统侧必须同步优化验证算子，否则算法侧接受长度提升会被开销吃掉。"
+          ],
+          "experiments": [
+            "主评测中平均比链式与树式最优基线分别快 1.17× 与 1.14×（同时提升接受长度与降低验证开销）。",
+            "在 SGLang 中实现，覆盖多种模型、数据集与硬件平台。",
+            "树感知 attention 与 gated delta net kernel 带来额外收益。"
+          ],
+          "significance": "补上 block diffusion drafter 做树投机解码时的算法与系统两块短板。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38485",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38485.pdf",
+          "index": 6,
+          "takeaway": "用 block diffusion drafter 自带的 pair-scoring 输出做近似条件概率建树（免训练），并同步优化树验证的 attention/GDN 算子：较链式/树式 SOTA 平均 1.17×/1.14×。",
+          "keyExperiment": "SGLang 上平均较链式与树式最优基线 1.17× 与 1.14×。"
+        },
+        {
+          "title": "PeakShift: Proactive Peak-Shaving Scheduling for Concurrent LLM Agents",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.MA",
+          "date": "2026-12-24",
+          "authors": "Zeyu Zhu, Yi Sun, Jun Xia, Ceyu Xu, Yuan Xie",
+          "institutions": "The Hong Kong University of Science and Technology",
+          "abstract": "大规模评测与强化学习越来越多需要在单机上服务数百个 LLM 代理，工具执行期重叠的内存突增会形成尖峰，迫使主机预留远超实际的内存以防 OOM，并限制并发。作者把根因定位为调度决策与实际内存需求之间的时间错配：工具挂起太晚挡不住尖峰重叠，预留太久又无谓拉长用户可感时延。为此提出 PeakShift：预测引导的准入控制加运行时反馈。轻量模型预测峰值内存需求的分布，让自适应调度器在大块分配发生之前介入；随运行时观测持续修正预留（弹性预留），既缓解尖峰重叠又避免不必要延迟。作者在由 Qwen3-30B 与 DeepSeek-V4.1-flash 驱动的多代理负载上评测，并给出固定内存预算下的无 OOM 服务容量。",
+          "contributions": [
+            "诊断出调度决策与内存需求尖峰之间的时间错配，指出“挂起太晚”与“预留太久”是同一根因的两面。",
+            "用轻量模型预测峰值内存需求分布，做前瞻准入控制，并以运行时反馈做弹性预留修正。",
+            "在单机多代理负载上量化峰值内存、时延与固定预算下容量的三方权衡。"
+          ],
+          "conclusions": [
+            "把内存管理从被动 OOM 防护变成前瞻准入，可在几乎不牺牲尾延迟的前提下削峰。",
+            "固定内存预算下，削峰释放的余量直接转化为可并发的无 OOM 服务容量。"
+          ],
+          "experiments": [
+            "峰值内存相对无调度平均降 24.6%，平均 P90 时延仅增加 3.3%。",
+            "固定内存预算下无 OOM 服务容量最高提升 82.4%。",
+            "在 Qwen3-30B 与 DeepSeek-V4.1-flash 两类代理负载上评测。"
+          ],
+          "significance": "为单机多代理服务提供了一种以预测代替等待的内存准入调度方式。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38940",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38940.pdf",
+          "index": 7,
+          "takeaway": "多代理共享主机的内存尖峰来自调度错配：预测峰值分布提前准入 + 弹性预留，峰值内存降 24.6%、P90 时延只 +3.3%，固定预算无 OOM 容量 +82.4%。",
+          "keyExperiment": "峰值内存 −24.6%、P90 时延 +3.3%、固定预算下无 OOM 容量最高 +82.4%。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Characterizing and Optimizing LLM Serving on Chiplet GPUs",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-24",
+          "authors": "Chihan Cui, Yang Zhou, Ming Liu",
+          "institutions": "University of Wisconsin–Madison, University of California, Davis",
+          "abstract": "从单体 GPU 转向 chiplet GPU 动摇了常规 LLM 服务优化的前提：现代服务系统忽略物理上分布的计算、内存与 I/O 资源，在计算与通信并发时出现性能异常。诊断之所以难，是干扰跨 chiplet 边界，且依赖传输方向、并发度、同步方式与放置位置。作者对并发计算-通信下的 chiplet GPU 做系统刻画，归纳四个架构根因：跨 die 同步、共享 I/O 争用、物理链路不对称、die 级隔离不足；据此提出三条设计准则——按物理数据通路选资源高效传输方式、用硬件感知的队列放置与同步管理协调执行、用拓扑感知放置与 die 级分区尊重物理资源边界。作者在 vLLM 之上实现 chiplet 感知服务原型，在 8 卡 MI300X 上对 30B 到 671B 四个模型做去聚合 prefill-decode 评测。",
+          "contributions": [
+            "给出首个面向 LLM 服务的 chiplet GPU 并发计算-通信系统刻画，定位四个架构根因。",
+            "提出三条 chiplet 感知服务准则：按物理通路选传输、硬件感知队列放置与同步管理、拓扑感知放置与 die 级分区。",
+            "在 vLLM 上实现原型并覆盖 30B–671B 四个模型的去聚合 prefill-decode 评测。"
+          ],
+          "conclusions": [
+            "chiplet GPU 上的服务瓶颈来自跨 die 干扰而非单卡算力，忽略物理边界的既有优化会适得其反。",
+            "按物理拓扑重排传输与放置，可同时拿到吞吐、尾延迟与稳定性收益。"
+          ],
+          "experiments": [
+            "8 卡 MI300X 上原型吞吐最高为同置服务的 5.08×，尾延迟低 16.3×。",
+            "覆盖四个模型（30B–671B）的去聚合 prefill-decode 评测。",
+            "消除了张量并行下观察到的运行时崩溃。"
+          ],
+          "significance": "为 chiplet 时代的 GPU 服务建立了一套从根因到设计准则的物理边界视角。",
+          "arxivUrl": "https://arxiv.org/abs/2612.39729",
+          "pdfUrl": "https://arxiv.org/pdf/2612.39729.pdf",
+          "index": 8,
+          "takeaway": "chiplet GPU 上要按 die 的物理边界重排传输与放置：四根因（跨 die 同步、I/O 争用、链路不对称、隔离不足）换来源码级 5.08× 吞吐与 16.3× 更低尾延迟。",
+          "keyExperiment": "8 卡 MI300X 上吞吐 5.08×、尾延迟 16.3× 降低，并消除张量并行崩溃。"
+        },
+        {
+          "title": "Linear Indexer: Understanding and Accelerating DeepSeek Sparse Attention",
+          "score": 4.5,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-24",
+          "authors": "Wangyun Gu, Fangyun Zhou, Zhen Huang, Jintao Meng, Minwen Deng",
+          "institutions": "Tencent, Tongji University, Shenzhen Institutes of Advanced Technology, CAS",
+          "abstract": "DeepSeek 的 Lightning Indexer 把每个 query 与所有可见 key 打分，带来二次的 prefill 开销；作者在 DeepSeek-V4-Flash 的 256K 上下文剖析中发现它占 prefill GPU 忙时的 33.3%。意外发现是：去掉 indexer 的 head 维 ReLU，检索能力大体保留。由此得到 Linear Indexer——一种免训练方法，在全局扫描之前把 64 个带权 query head 精确折叠为一个，使每 key 的 64 次点积降为 1 次，所得线性分数直接选 key；若需要更高检索召回，可让原打分器对扩大后的线性候选重排。作者的分析把高召回归因于稳定的 query-key 符号与 head 权重之间的耦合，该模式在跨领域、跨上下文长度、跨 checkpoint 与跨 indexer 架构都成立。",
+          "contributions": [
+            "发现 head 维 ReLU 可去且 64 个 query head 在扫描前可精确折叠为 1，直接砍掉 indexer 的 64 倍点积。",
+            "给出免训练、可插拔的两档用法：线性分数直接选 key，或对扩大的线性候选再用原打分器重排。",
+            "分析并验证高召回的成因（query-key 符号稳定与 head 权重耦合），跨模型与架构可迁移。"
+          ],
+          "conclusions": [
+            "稀疏注意力的索引器存在大量冗余，线性化在不微调的前提下即可保持长上下文质量。",
+            "在长上下文基准上质量与原模型相当，同时索引延迟下降一个数量级。"
+          ],
+          "experiments": [
+            "256K 上下文 H20 上 direct 模式 indexer 加速 10.4×，端到端 prefill TTFT 加速 1.39×。",
+            "DeepSeek-V3.2 128K 上 TTFT 加速 1.73×，质量与延迟均优于 HISA 与 MISA。",
+            "V4-Flash 在 256K 内的 LongBench-v2 与 RULER 上与原始模型相当；剖析显示 indexer 占 prefill GPU 忙时 33.3%。"
+          ],
+          "significance": "揭示稀疏注意力索引器的核心冗余，给出免训练线性化方案，直接换来 TTFT 级别的收益。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38694",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38694.pdf",
+          "index": 9,
+          "takeaway": "Lightning Indexer 占 prefill 忙时 33.3%，去掉 head-wise ReLU 后可把 64 个 query head 精确折成 1 个：indexer 10.4×、TTFT 1.39×，免训练。",
+          "keyExperiment": "256K 上下文、H20 上 indexer 10.4×、端到端 prefill TTFT 1.39×；V3.2 128K 上 TTFT 1.73×。"
+        },
+        {
+          "title": "Self-Sampling Guess-Verify-Refine: Fast and Exact Top-K Selection for Long-Context Sparse Attention across GPU Generations",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-24",
+          "authors": "Long Cheng, Ritchie Zhao, Yue Weng, Min Li, Timmy Liu 等",
+          "institutions": "NVIDIA",
+          "abstract": "长上下文稀疏注意力里，radix 选择需要对每行分数反复扫描。Temporal Guess-Verify-Refine（GVR）利用解码步之间的相关性加速精确 top-K，本文提出自采样 GVR：一种无状态泛化，同时覆盖 prefill 与 decode。流式路径上，从扇区对齐的当前行采样得到两个 rank，用来引导候选准入并把 256 个直方图桶集中到 rank K 附近；一趟完成计数与候选暂存，随后校验至少有 K 个合格且均已暂存（任一不满足则恢复），再对交叉桶做精确细分。作者在 B200 上给出首趟成功率与交叉桶占用，在五代 GPU 上给出跨代几何平均加速，并用显存带宽与并行度校准的分项模型解释跨代迁移误差。",
+          "contributions": [
+            "提出无状态的自采样 GVR，把依赖相邻解码步相关性的加速推广到 prefill 与 decode 两阶段。",
+            "一趟直方图集中 + 候选暂存 + 精确细分，并显式给出校验与失败恢复路径，保证 top-K 结果精确。",
+            "给出跨 H100/H200/H20/B200/Rubin 的几何平均加速与 roofline 预测模型，并接入 TensorRT-LLM 实测。"
+          ],
+          "conclusions": [
+            "精确 top-K 选择可以做到既无状态又跨 GPU 代际可迁移，直方图桶集中是收益来源。",
+            "在真实服务框架中，端到端收益来自每用户生成速率的提升，而非单算子峰值。"
+          ],
+          "experiments": [
+            "9746 个 FP32 DeepSeek-V3.2/V4 用例上，相对同卡 radix 几何平均 4.98–6.10×（H100 SXM、H200、H20-3e、B200、Rubin R100）。",
+            "B200 上比 radix、SGLang、FlashInfer、DeepSelect、HPC-Ops 五者逐例最快者再快 1.49×；2372 个非 split 用例中 2342 个（98.74%）首趟成功。",
+            "4–32 张 GB300 上 TensorRT-LLM 81 个 DeepSeek-V4 Pro AgentX 配置全部提升（中位 +6.5%）；8×B200 上单请求每输出 token 耗时降 9.2–18.7%。"
+          ],
+          "significance": "把稀疏注意力的精确 top-K 选择从每行重扫变成一趟自采样，跨五代 GPU 通用。",
+          "arxivUrl": "https://arxiv.org/abs/2612.38217",
+          "pdfUrl": "https://arxiv.org/pdf/2612.38217.pdf",
+          "index": 10,
+          "takeaway": "用当前行自采样得到两个 rank 引导候选准入，把直方图桶压到 K 附近，一趟出精确 top-K：跨五代 GPU 4.98–6.10×，GB300 上 81/81 配置提升。",
+          "keyExperiment": "相对同卡 radix 几何平均 4.98–6.10×，B200 上超五种最优实现 1.49×，TensorRT-LLM 81 配置中位 +6.5%。"
+        }
+      ]
+    }
+  ]
+}
