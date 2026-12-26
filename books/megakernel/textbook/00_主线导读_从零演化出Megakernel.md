@@ -2,7 +2,7 @@
 
 > **从三算子到 MegaMoE**　先在 H20 上算清一个 FFN 有多少任务、空出多少 SM，再看 DeepGEMM 如何在 SM100 上把跨卡派发、专家计算和结果归并放进同一个内核。
 >
-> **直接看 MegaMoE**　[跟踪一个词元的 6 条路由](#ch:00_主线导读_从零演化出Megakernel@sec-10)　·　[试算专家任务数](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-1)　·　[判断下一层何时能读](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-3)
+> **直接看 MegaMoE**　[跟踪 6 条路由](#ch:00_主线导读_从零演化出Megakernel@sec-10)　·　[完整执行时间线](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-6)　·　[EP8 性能分析](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-7)　·　[SM100 调度实验室](#lab:sm100)
 
 ---
 
@@ -10,7 +10,7 @@
 
 逐 Token 生成（Decode）时，每条活跃请求通常每步生成一个 Token。低并发的代码补全或实时语音服务可能每步只处理 $B=1\sim8$ 个 Token。多条请求能复用同一份权重，批量越小，每个 Token 分摊的权重读取量越大。
 
-**为什么先算显存带宽？** 对 BF16 线性层，若只计一次权重读取，算术强度约为 $2BKN/(2KN)=B$ FLOP/B。H20 的 BF16 稠密峰值算力为 148 TFLOPS，峰值带宽为 4.0 TB/s，Roofline 拐点为 $148/4.0=37$ FLOP/B。小批量通常受带宽限制。$B$ 从 16 增到 32 时，算术强度逐渐接近 37 FLOP/B 拐点。理想模型中 $B=32<37$，实际边界取决于有效算力与带宽。
+**为什么先算显存带宽？** 对 BF16 线性层，若只计一次权重读取，算术强度约为 $2BKN/(2KN)=B$ FLOP/B。按 [H20 公开规格表](https://www.tomshardware.com/tech-industry/nvidia-readies-new-ai-and-hpc-gpus-for-china-market-report) 的 BF16 148 TFLOPS、带宽 4.0 TB/s 估算，Roofline 拐点为 $148/4.0=37$ FLOP/B。小批量通常受带宽限制。$B$ 从 16 增到 32 时，算术强度逐渐接近 37 FLOP/B 拐点。理想模型中 $B=32<37$，实际边界取决于有效算力与带宽。
 
 Hopper 的一种转置 WGMMA 路径把批量映射到指令的 $N$ 维。$B=1\sim8$ 可以共用 `m64n8k16` 的最小宽度，补齐、激活访存和掩码处理仍可能耗时，需在目标形状上测量。
 
@@ -40,13 +40,13 @@ Megakernel 把多个算子的调度放进同一内核，目标是减少切换与
 | 判据维度 | 真正需要 Megakernel 的典型信号 | 不需要（或收益很薄）的信号 |
 | :--- | :--- | :--- |
 | **1. 瓶颈属性** | 深度 **Memory-bound**（Decode $B = 1 \sim 8$，算术强度远低于 GPU 拐点） | 实测已受算力限制的 Prefill 或大批量 Decode |
-| **2. 算子碎片化程度** | **单算子极短**（$5 \sim 25\;\mu\text{s}$）：小模型（1B–8B）、**稀疏 MoE**（激活小+路由碎片多）、**FP8/INT4 量化**（权重更短，气泡占比暴涨） | 单算子很重（超长上下文 $S \ge 32\text{K}$ 时 Attention 占 80%+ 耗时） |
+| **2. 算子碎片化程度** | 时间线上频繁出现短算子，内核间隙占比较高。可重点检查稀疏 MoE 和量化路径 | 单次长算子占据了主要时间，切换间隙占比很小 |
 | **3. 跨算子与跨卡等待** | 张量并行等 `AllReduce`，或专家并行等输入派发、结果回传 | 单卡大算子或通信已被流水充分掩盖 |
 | **4. 延迟 SLA** | 强交互低延迟场景（代码补全、实时 Agent、语音/对话追求极致 **TPOT / ITL P99**） | 离线批处理吞吐优先场景（Throughput-only） |
 
 #### 判据 1 · 瓶颈属性：你落在 Roofline 的斜坡还是平顶？
 
-沿用第 1 节只计权重读取的估算，NVIDIA H20 的 BF16 峰值算力为 **148 TFLOPS**，除以峰值带宽 **4.0 TB/s**，得到拐点 **37 FLOP/B**。Decode $B=1\sim8$ 时，带宽最多只能支撑 4～32 TFLOPS，大部分算力闲置，省下的内核切换和尾波等待能直接缩短每步耗时。Prefill 或大批量 $B\ge64$ 的线性层已能触及算力平顶，若融合后每个线程块占用更多寄存器，驻留率（Occupancy）下降，反而可能变慢。
+沿用第 1 节只计权重读取的估算，NVIDIA H20 的 BF16 峰值算力为 **148 TFLOPS**，除以峰值带宽 **4.0 TB/s**，得到拐点 **37 FLOP/B**。Decode $B=1\sim8$ 时，带宽最多只能支撑 4～32 TFLOPS，大部分算力闲置，减少关键路径上的内核切换和尾波等待才有机会缩短每步耗时。Prefill 或大批量 $B\ge64$ 的线性层在此简化模型里可能触及算力平顶，若融合后每个线程块占用更多寄存器，驻留率（Occupancy）下降，反而可能变慢。
 
 ```figure
 crit-roofline
@@ -270,6 +270,8 @@ evo-v5
 
 沿槽 2 继续读 [第 01 章 · DeepGEMM MegaMoE 实战拆解](./01_DeepGEMM_MegaMoE实战拆解.md)，看专家 53 如何在上百行输入中保留词元 7 的返回地址。
 
+想先看全程，可以直接打开 [分步时间线](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-6)，点击「卡 1 拖尾」，再用 [官方基准](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-7) 判断收益有多大。
+
 ### 从优化问题查到实现章节
 
 | 从原型带来的问题 | 对照实现 |
@@ -280,20 +282,24 @@ evo-v5
 | v4 的权重能提前搬多久？ | 权重地址随任务确定，激活可能还在等跨卡输入。两条加载路径共用有限的流水槽。看 [1.3 线程束分工](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-2)。 |
 | v5 的两个专家在同一张卡上，能少传一次吗？ | 两个槽分别回传，共用卡级完成通知。对照 [1.1 词元往返](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-0) 和 [1.5 跨卡字节数](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-4)。 |
 
-> **硬件与性能边界**　v0～v4 用 H20 做教学推演。v5 依据 DeepGEMM 的 SM100 源码。第 4 节是其他项目在 H100/A100 上的结果，不能用来推算 MegaMoE 加速比或 H20 原型的 SOL。
+> **硬件与性能边界**　v0～v4 用 H20 做教学推演。v5 依据 DeepGEMM 的 SM100 源码。第 4 节分开列出单卡前向、端到端推理和 EP8 专家层的公开结果。它们不能直接用来推算 H20 原型的 SOL。
 
 ---
 
-## 四、最终能达到什么效果？（物理天花板与三大标杆）
+## 四、如何比较性能数字？先看测了哪段工作
 
-首先要校准一个关键认知：**为什么 62%～78% SOL（对比理论峰值）就已经非常接近极限了？**
-因为 H100 上纯 `cudaMemcpy`/STREAM 实测物理极限带宽本身就只有约 $2.95 \sim 3.05\text{ TB/s}$（约 88%～91% 规格峰值），**H20 上实测持续带宽同样约 $3.4 \sim 3.6\text{ TB/s}$（对比 4.0 TB/s 理论峰值约 85%～90%）**；再扣除调度元数据、KV Cache 离散寻址与部分同步开销，能做到 **62%～78% 理论 SOL（即 70%～85%+ 实测物理上限）** 基本已榨干单卡带宽。
+**78% 带宽利用率、62% SoL 和 1.54× 分别回答三个问题。** 第一个看带宽利用，第二个看实际速度占指定模型理论速度的比例，第三个看完成相同工作相对基线快多少。把它们放在一起时，先对齐模型、硬件、批量、数据类型和计时范围。
 
-| 代表工作 | 模型与硬件 | 基线性能 | Megakernel 实测效果 |
-| :--- | :--- | :--- | :--- |
-| **Hazy Research** ("Look Ma, No Bubbles!") | Llama-3.2-1B (BF16), H100 BS=1 | vLLM/SGLang (~50% HBM BW) | **78% HBM BW**，加速 **>1.5×** |
-| **Cohere Megakernel** | North Mini Code 30B MoE (3.3B active, BF16), H100 BS=1 | vLLM ~185 tok/s (**39% SOL**) | **292 tok/s (62% SOL)**，Decode **1.58×**，端到端 **1.25×–1.41×** |
-| **Mirage MPK** (arXiv:2512.22219) | 多卡 LLM TP, H100/A100 低 BS | 优化逐算子 + Graph + NCCL | 最高加速 **1.7×**（叠加 NVSHMEM Tile 重叠） |
+| 一手来源 | 测量范围 | 可以从原文得出的结论 |
+|---|---|---|
+| [Hazy Research](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles) | Llama-1B，H100，BF16，单序列前向 | 报告 78% 显存带宽利用率，相比文中已有系统快超过 1.5 倍 |
+| [Cohere](https://cohere.com/blog/megakernels) | North Mini Code，单张 H100，BF16，Batch 1 | Decode 从 185 提至 292 tok/s，约为基线的 1.58 倍。另测端到端为 1.25～1.41 倍 |
+| [Mirage MPK 论文](https://arxiv.org/abs/2512.22219) | 多个 LLM 工作负载上的端到端推理延迟 | 报告的最高加速为 1.7 倍，需结合对应模型和基线解读 |
+| [DeepGEMM PR #316](https://github.com/deepseek-ai/DeepGEMM/pull/316) | V4-Pro 的 MegaMoE 调用，EP8，每卡 512 个输入 | 卡均耗时 369.6 μs，报告相对 legacy 为 1.54 倍。看 [1.8 性能分析](#ch:01_DeepGEMM_MegaMoE实战拆解@sec-7) |
+
+**复算 Cohere 的 62%。** 原文为 8K 上下文估计每步读取 6.6 GB 权重和约 0.5 GB KV。按 H100 的 3.35 TB/s，理想上限约 $3350/(6.6+0.5)=472$ tok/s。实测 292 tok/s 除以这个上限约为 62%。第 1 节的 1.65 ms 用 H20 且只计权重，分母不同。
+
+如果要知道加速一层对服务有多大帮助，先量出它在原请求里的耗时占比。假设所有可替换的 MoE 调用合计占原时间的 40%，这些调用加速 1.54 倍，其他部分不变且没有新的重叠，则整请求加速约为 $1/(0.60+0.40/1.54)=1.16$ 倍。40% 是教学假设，需要用自己的端到端追踪替换。
 
 ---
 
@@ -310,9 +316,9 @@ evo-v5
 以下 **6 种情况** 值得先比较其他实现。
 
 1. **高并发 Decode 与 Prefill**。按第 1 节只计 BF16 权重的理想模型，$B=32<37$，还在逐渐接近 37 FLOP/B 拐点。实际边界取决于有效算力与带宽。若实测主耗时已转为矩阵计算，独立算子可用 cuBLASLt 或 CUTLASS 各自选择合适的大 Tile。尾波和专家负载不均仍要按实际切分检查。
-2. **Dense 模型 + Hopper/Blackwell 硬件（可用 PDL + 条件图节点平替）**：**Fused Kernel Chain + CUDA Graph + Hopper PDL (`griddepcontrol`)** 允许后继 Kernel 提前启动并在等待前驱时预取静态权重；叠加 **CUDA Conditional Graph Nodes（`WHILE`/`IF`）** 还能把多步 Decode 自循环直接搬上 GPU。实测在 Dense BS=1 下可达单体 Megakernel **95%～99%** 的性能，而中大 Batch 全面反超，工程维护成本低一个数量级！若仅注意力阶段变长碎片严重，也可选择 **ThunderMLA（局部子图 Megakernel）** 或 **POD-Attention（SM-Aware 混跑）** 这类折中路线。
-3. **超长上下文 Decode（$S_{\text{ctx}} \ge 32\text{K} \sim 128\text{K}$）**：单步 70%～90% 时间花在读取海量 KV Cache 的 Attention 上，Launch 气泡被严重稀释，收益与高度调优的 FlashDecoding/FlashMLA 迅速收敛。
-4. **异构算子木桶效应、Spill 与高并发调度开销**：整个巨核只能有一个 `blockDim`、寄存器预算与 SMEM 上限；把十余种算子塞进大 `switch` 极易触发 **Register Spill（Local Memory 暴跌）** 与 **L1 I-Cache 抖动（`stall_no_instruction`）**。低并发 Memory-bound 时这些额外指令尚可藏在漫长的 HBM 等待后，一旦进入高并发 Compute-bound 就可能拖慢端到端执行；同时百路并发下庞大的动态 TaskDesc、Block Table 映射与 L2 Counter 原子争用也会抬高调度负担。
+2. **相邻内核可部分重叠。** 在算力版本 9.0 及以上的设备上，若前后内核都能配合 [CUDA PDL](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/programmatic-dependent-launch.html)，后继内核可在等待前驱数据前预取独立的权重。`griddepcontrol` 用于控制交接，是否真正并发还受资源限制。将独立内核、CUDA Graph、Graph + PDL 与融合实现放在同一输入下测量。
+3. **长上下文 Decode。** 随着历史 KV 增长，Attention 的读取时间可能占据主导。先用追踪确认每步各阶段占比，再评估改善 Attention 访存还是消除算子间隙更划算。
+4. **资源竞争与调度成本。** 统一线程块形状和资源预算可能增加寄存器溢出、本地内存访问或指令缓存压力。对照编译器的寄存器与溢出报告，检查高并发下任务描述和计数器访问是否成为新的热点。
 5. **模型架构高频迭代期 / 团队资源有限**：单体巨核编译慢、无法直接调用 cuBLASLt/FA3 等厂商库，且跨 CTA 弱内存序 Bug 与 Deadlock 极难排查，**不适合仍在快速改网络结构的研究期模型**。
 6. **跨代/异构硬件强绑定**：如 `gemm-n8-wgmma.cuh` 与 `setmaxnreg` 深度绑定 Hopper `sm_90a`，迁移到 Blackwell（`tcgen05` + TMEM）或国产加速器往往需要重写核心执行层。
 
@@ -327,7 +333,7 @@ flowchart TD
     Q1 -->|"是"| Q2{"上下文是否超长 (>= 32K)?"}
     Q2 -->|"是"| R2["优先打磨 FlashDecoding / FlashMLA + PDL"]
     Q2 -->|"否"| Q3{"主要等待来自多卡归约吗？"}
-    Q3 -->|"否"| R3["先尝试 Fused Chain + CUDA Graph + PDL"]
+    Q3 -->|"否"| R3["比较 CUDA Graph 与融合，满足条件时加测 PDL"]
     Q3 -->|"是"| R4["张量并行检查按块归约"]
 ```
 
@@ -339,3 +345,4 @@ flowchart TD
 - 在 [Lab 1 · Roofline 模拟器](#lab:roofline) 改变批量与精度，观察带宽和算力下限。
 - 在 [Lab 2 · SM 预算与尾波](#lab:smbudget) 复算第一层的 28 个空位，再换到第二层。
 - 在 [Lab 3 · 源码符号速查](#lab:symbols) 查找 `tcgen05`、`TaskInfo` 和就绪信号。
+- 在 [Lab 4 · SM100 调度](#lab:sm100) 切换卡间倾斜与专家集中，对照预热和共享专家发放顺序。

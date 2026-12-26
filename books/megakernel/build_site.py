@@ -11,6 +11,40 @@ ROOT = pathlib.Path(__file__).resolve().parent
 TEXTBOOK = ROOT / "textbook"
 DOCS_DATA = ROOT.parents[1] / "public" / "books" / "megakernel" / "data"
 
+DEEPGEMM = "https://github.com/deepseek-ai/DeepGEMM/blob/09e7d8e7edfb12b84042526bff814844b2c1dbbf"
+INC = "deep_gemm/include/deep_gemm/"
+KERNEL = INC + "impls/sm100_fp8_fp4_mega_moe_inference.cuh"
+SCHEDULER = INC + "scheduler/mega_moe/inference.cuh"
+LAYOUT = INC + "layout/mega_moe_inference.cuh"
+MEMORY = INC + "ptx/ld_st.cuh"
+SOURCES = {
+    "SymmetricBuffer": ("deep_gemm/mega_moe/symmetric_buffer.py", 14, 45),
+    "TaskInfo": (SCHEDULER, 100, 141),
+    "L2KBlockDependency": (SCHEDULER, 151, 178),
+    "red_add_rel_sys": (MEMORY, 401, 407),
+    "tcgen05": (INC + "ptx/tcgen05.cuh", 40, 83),
+    "MegaMoEInferenceSymmetricBuffer": ("deep_gemm/mega_moe/inference.py", 13, 58),
+    "bf16_mega_gate": ("csrc/apis/mega_gate.hpp", 62, 82),
+    "fetch_expert_recv_count": (SCHEDULER, 303, 334),
+    "create_task": (SCHEDULER, 336, 369),
+    "get_num_l1_warmup_waves": (SCHEDULER, 20, 47),
+    "source_token_topk_idx": (LAYOUT, 96, 100),
+    "TokenSrcMetadata": (LAYOUT, 52, 62),
+    "get_umma_aligned_valid_m": (SCHEDULER, 134, 137),
+    "get_block_config_for_mega_moe_inference": ("csrc/jit_kernels/heuristics/mega_moe_inference.hpp", 92, 128),
+    "l1_full_count": (LAYOUT, 89, 93),
+    "l2_full_mask": (LAYOUT, 89, 93),
+    "combine_ready_count": (LAYOUT, 80, 82),
+    "red_xor_rel": (MEMORY, 373, 375),
+    "ld_acq_gpu": (MEMORY, 425, 429),
+    "fence_async_global": (MEMORY, 108, 110),
+    "nvlink_barrier": (INC + "comm/barrier.cuh", 54, 94),
+    "_transpose_sf_for_utccp": ("deep_gemm/mega_moe/utils.py", 4, 16),
+    "bench_kineto": ("deep_gemm/testing/bench.py", 86, 157),
+    "Weight Prefetch": (KERNEL, 849, 900),
+    "setmaxnreg": (KERNEL, 338, 356),
+}
+
 PART_DEFS = [
     ("core", "核心正文", [
         "00_主线导读_从零演化出Megakernel.md",
@@ -117,9 +151,11 @@ def build() -> None:
             "category": cat,
             "desc": desc,
             "chapters": matched_chapters,
+            "source": SOURCES.get(sym),
         })
 
     data = {
+        "deepGemm": DEEPGEMM,
         "title": "Megakernel · 从三算子推演到 DeepGEMM MegaMoE",
         "builtAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "parts": parts_out,

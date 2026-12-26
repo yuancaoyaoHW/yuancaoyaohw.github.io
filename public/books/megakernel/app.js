@@ -15,6 +15,7 @@
     roofline: "Lab 1 · Roofline & Crossover 模拟器",
     smbudget: "Lab 2 · SM 预算 & Wave 尾波计算器",
     symbols: "Lab 3 · PTX 内存序 & 源码符号速查",
+    sm100: "Lab 4 · SM100 MegaMoE 调度实验室",
   };
   const LANG_ALIAS = {
     cuda: "cpp",
@@ -370,14 +371,6 @@
     updateCombine();
   }
 
-  // fetch_expert_recv_count and create_task in scheduler/mega_moe/inference.cuh.
-  function expertRows(n) {
-    const count = Math.ceil(n / moeCase.blockM);
-    if (!count) return [];
-    const stride = Math.ceil(n / count / 16) * 16;
-    return Array.from({ length: count }, (_, j) => Math.min(stride, n - j * stride));
-  }
-
   function initBlockDemo(host) {
     const { blockM, blockN, clusterSize, intermediate, hidden } = moeCase;
     const total = 2 * blockM;
@@ -397,7 +390,7 @@
     const draw = () => {
       const n = Number(slider.value);
       presets.forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.rows) === n)));
-      const rows = [expertRows(n), expertRows(total - n)];
+      const rows = [n, total - n].map(count => MegaMoEModel.expertRows(count, blockM));
       const count = rows[0].length + rows[1].length;
       const l1 = count * 2 * intermediate / columns;
       const l2 = count * hidden / columns;
@@ -460,6 +453,9 @@
     "evo-v5": initRouteDemo,
     "mega-moe-resident-tasks": initBlockDemo,
     "mega-moe-mask": initMaskDemo,
+    "mega-moe-timeline": MegaMoEView.timeline,
+    "mega-moe-overlap": MegaMoEView.overlap,
+    "mega-moe-performance": MegaMoEView.performance,
   };
 
   function renderEvoFigure(key, fallbackCap) {
@@ -479,7 +475,7 @@
     if (Object.hasOwn(moeDemos, key)) {
       return `<figure class="evo-fig moe-demo">
         <div data-moe-demo="${key}"></div>
-        <figcaption class="evo-fig-cap">${escapeHtml(fallbackCap || defaultCaptions[key])}</figcaption>
+        <figcaption class="evo-fig-cap">${escapeHtml(fallbackCap || defaultCaptions[key] || "MegaMoE")}</figcaption>
       </figure>`;
     }
     const wrap = (height, description, content, compact = []) => `<figure class="evo-fig${compact.length ? " moe-responsive" : ""}">
@@ -741,7 +737,7 @@
         ${svgText(start, 30, "短算子 · 小模型、稀疏 MoE 或量化推理", "count svg-left")}
         ${svgText(725, 30, `共 ${shortTotal} μs　·　时间 →`, "note svg-right")}
         ${shortRow}
-        ${svgText(380, 154, "气泡与尾波占比高（约 25%～40%），融合收益大", "danger")}
+        ${svgText(380, 154, "示例中 20 / 69 μs 是间隙，约占 29%", "danger")}
         ${svgText(start, 199, "超长上下文 · S ≥ 32K", "count svg-left")}
         ${svgText(725, 199, `共 ${longTotal} μs　·　时间 →`, "note svg-right")}
         ${svgBox(start, 218, 800 * longScale, 44, "work", 0)}
@@ -751,7 +747,7 @@
         <path class="svg-callout" d="M${(gapX + restX) / 2} 217V194H572M680 263V282H636"/>
         ${svgText(562, 199, "切换 / 尾波间隙 5 μs", "danger svg-right")}
         ${svgText(626, 287, "其余算子 ≈ 120 μs", "note svg-right")}
-        ${svgText(start, 287, "间隙占比 < 1%，融合收益微乎其微", "green svg-left")}
+        ${svgText(start, 287, "示例中间隙占 0.54%，仅消除切换的收益有限", "green svg-left")}
         ${svgText(380, 316, "微秒值为示意尺度　·　每行全宽表示该行总耗时", "note")}`);
     }
 
@@ -1182,7 +1178,7 @@
     activeView = { type: "lab", id: labId };
     document.title = `${LAB_TITLES[labId] || "实验室"} · ${BASE_TITLE}`;
     closeMobileSidebar();
-    if (pushHash) location.hash = `lab:${labId}`;
+    if (pushHash && location.hash !== `#lab:${labId}`) history.pushState(null, "", `#lab:${labId}`);
     updateActiveNav();
     $("#chapter-view").classList.add("hidden");
     $("#lab-view").classList.remove("hidden");
@@ -1193,6 +1189,7 @@
     if (labId === "roofline") renderLabRoofline(host);
     else if (labId === "smbudget") renderLabSmBudget(host);
     else if (labId === "symbols") renderLabSymbols(host);
+    else if (labId === "sm100") MegaMoEView.lab(host);
     updateScrollState();
   }
 
@@ -1201,7 +1198,7 @@
     host.innerHTML = `
       <div class="lab-card">
         <h2>Lab 1 · Decode Roofline &amp; Crossover 模拟器</h2>
-        <p style="color:var(--text-muted);font-size:13.5px">动态调节硬件型号、模型激活参数、精度、Batch Size 与上下文长度，估算算术强度、SOL 理论下限与四大执行路线（Eager / CUDA Graph / Graph+PDL / Megakernel）的耗时对比及 Crossover 选型建议。</p>
+        <p>单卡 Decode 教学估算。每步每条请求生成 1 个词元，假设权重全批只读一次，KV 按 8 个头、每头 128 维估算。不含跨卡传输、专家权重并集或排队时间。<a href="#lab:sm100">专家分配请看 Lab 4</a>。</p>
       </div>
       <div class="lab-grid-2">
         <div class="lab-card">
@@ -1213,7 +1210,7 @@
             <select id="rl-prec">
               <option value="bf16" selected>BF16 (2 Bytes)</option>
               <option value="fp8">FP8 (1 Byte)</option>
-              <option value="int4">INT4 (0.5 Byte 权重 / 1B KV)</option>
+              <option value="int4">INT4 权重 / 1 B KV（计算按 FP8 估算）</option>
             </select>
           </div>
           <div class="ctrl-row"><label><span>激活参数量 (B)</span><b id="rl-params-v">3.3 B</b></label>
@@ -1231,6 +1228,14 @@
           <div class="ctrl-row"><label><span>每层 Kernel 数</span><b id="rl-kpl-v">10</b></label>
             <input id="rl-kpl" type="range" min="4" max="20" step="1" value="10" />
           </div>
+          <div class="ctrl-row"><label for="rl-cost"><span>融合额外成本（相对 SOL）</span><b id="rl-cost-v"></b></label>
+            <input id="rl-cost" type="range" min="0" max="60" step="1" value="10">
+          </div>
+          <details><summary>查看时间模型和假设</summary>
+            <p>取访存和计算理想时间的较大值为 SOL。KV 读写量只计历史 K、V 的读取，注意力计算也按 8 个查询头估算。量化只计载荷，忽略尺度和转换成本。</p>
+            <p>每条路线的时间 = SOL × 系数 + 固定间隙。Eager 取 1.18 和每核 8 μs，Graph 取 1.15 和每核 2 μs，PDL 取 1.12 和每核 0.35 μs，融合取 1 加滑块比例和每层 1.2 μs。</p>
+            <p>这些系数用于灵敏度分析。实际选型需采集同一输入的运行时间，不能把估计的交点当作硬件阈值。</p>
+          </details>
         </div>
         <div class="lab-card">
           <h3>硬件屋顶线 &amp; 估算结果</h3>
@@ -1243,10 +1248,14 @@
 
     const calc = () => {
       const gpu = DATA.gpus.find((g) => g.id === $("#rl-gpu").value) || DATA.gpus[0];
+      const pdl = Number(gpu.arch.match(/\d+/)[0]) >= 90;
+      const precSelect = $("#rl-prec");
+      for (const item of precSelect.options) item.disabled = gpu.id === "a100" && item.value !== "bf16";
+      if (precSelect.selectedOptions[0].disabled) precSelect.value = "bf16";
       const prec = $("#rl-prec").value;
       const bwWeight = prec === "bf16" ? 2 : prec === "fp8" ? 1 : 0.5;
       const bwKv = prec === "bf16" ? 2 : 1;
-      const peakTflops = prec === "bf16" ? gpu.bf16 : prec === "fp8" ? gpu.fp8 : gpu.int4;
+      const peakTflops = prec === "bf16" ? gpu.bf16 : gpu.fp8;
       const paramsB = Number($("#rl-params").value);
       const bs = Number($("#rl-bs").value);
       const ctx = Number($("#rl-ctx").value);
@@ -1271,19 +1280,20 @@
       const tSolMs = Math.max(tMemMs, tCompMs);
       const totalKernels = layers * kpl;
 
-      // Simplified latency model capturing launch gap + wave tail + big-BS tile penalty
+      // Illustrative overheads. Do not infer a measured crossover from batch size.
       const tEager = tSolMs * 1.18 + totalKernels * 0.008;
       const tGraph = tSolMs * 1.15 + totalKernels * 0.0020;
-      const tPdl = tSolMs * (bs >= 16 ? 1.08 : 1.12) + totalKernels * 0.00035;
-      const mkPenalty = bs >= 32 ? 1.24 : bs >= 16 ? 1.16 : 1.10;
-      const tMk = tSolMs * mkPenalty + layers * 0.0012;
-      const maxT = Math.max(tEager, tGraph, tPdl, tMk);
+      const cost = Number($("#rl-cost").value);
+      $("#rl-cost-v").textContent = cost + "%";
+      const tPdl = pdl ? tSolMs * 1.12 + totalKernels * 0.00035 : null;
+      const tMk = tSolMs * (1 + cost / 100) + layers * 0.0012;
+      const rate = (ms, n = 1) => (1000 * n / ms).toFixed(0);
 
       const bound = ai >= ridge ? "Compute-bound" : ai >= ridge * 0.5 ? "过渡区" : "Memory-bound";
       $("#rl-kpis").innerHTML = `
         <div class="kpi-card"><div class="kpi-label">算术强度 AI</div><div class="kpi-value">${ai.toFixed(1)}</div><div class="kpi-sub">FLOP / Byte</div></div>
         <div class="kpi-card"><div class="kpi-label">硬件拐点 Ridge</div><div class="kpi-value">${ridge.toFixed(0)}</div><div class="kpi-sub">FLOP / Byte</div></div>
-        <div class="kpi-card"><div class="kpi-label">单步 SOL 下限</div><div class="kpi-value">${tSolMs.toFixed(2)} ms</div><div class="kpi-sub">${(1000 / tSolMs).toFixed(0)} tok/s 理论上限</div></div>
+        <div class="kpi-card"><div class="kpi-label">单步 SOL 下限</div><div class="kpi-value">${tSolMs.toFixed(2)} ms</div><div class="kpi-sub">单请求 ${rate(tSolMs)} tok/s<br>整批 ${rate(tSolMs, bs)} tok/s</div></div>
         <div class="kpi-card"><div class="kpi-label">瓶颈状态</div><div class="kpi-value" style="font-size:17px">${bound}</div><div class="kpi-sub">${ai < ridge ? "访存主导" : "算力主导"}</div></div>
       `;
 
@@ -1293,22 +1303,18 @@
         { name: "Graph + PDL", val: tPdl, color: "#58a6ff" },
         { name: "Megakernel", val: tMk, color: "#3fb950" },
       ];
-      $("#rl-bars").innerHTML = rows.map((r) => `
-        <div class="bar-row">
-          <div class="bar-label">${r.name}</div>
-          <div class="bar-track"><div class="bar-fill" style="width:${(r.val / maxT * 100).toFixed(1)}%;background:${r.color}"></div></div>
-          <div class="bar-val">${r.val.toFixed(2)} ms (${(1000 / r.val).toFixed(0)} tok/s)</div>
-        </div>
-      `).join("");
-
-      const adv = $("#rl-advice");
-      if (tMk < tPdl * 0.96) {
-        adv.innerHTML = `<b>推荐路线：Persistent Megakernel</b> — 当前处于深度 <code>${bound}</code>，估算 Megakernel 比 Graph+PDL 快 <b>${((tPdl / tMk - 1) * 100).toFixed(1)}%</b>（比 CUDA Graph 快 <b>${(tGraph / tMk).toFixed(2)}×</b>）。若叠加动态 MoE 或多卡 NVSHMEM 重叠，收益还将进一步放大。`;
-      } else if (tPdl <= tMk) {
-        adv.innerHTML = `<b>推荐路线：Fused Kernel Chain + CUDA Graph + PDL</b> — Batch=${bs} 时单算子时长上升或进入过渡区，独立算子可使用最优大 Tile 与高 Occupancy，比单体 Megakernel 更快且维护成本低得多。`;
-      } else {
-        adv.innerHTML = `<b>临界胶着区（Crossover）</b> — Megakernel 与 Graph+PDL 差距在 4% 以内：若模型为 Dense，优先用 Graph+PDL；若为碎片化 MoE 或多卡 TP Decode，优先考虑 Megakernel。`;
-      }
+      const available = rows.filter(r => r.val !== null);
+      const maxT = Math.max(...available.map(r=>r.val));
+      const best = available.reduce((a,b)=>a.val<=b.val ? a : b);
+      $("#rl-bars").innerHTML = `<div class="rl-head"><span>教学估算</span><span>单步 ms</span><span>单请求</span><span>整批</span></div>` +
+        rows.map(r => r.val === null ? `<div class="rl-disabled">Graph + PDL · 当前设备不可用</div>` :
+          `<div class="rl-row"><b>${r.name}</b><span>${r.val.toFixed(2)}</span><span>${rate(r.val)}</span><span>${rate(r.val,bs)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${r.val/maxT*100}%;background:${r.color}"></div></div></div>`).join("") +
+          `<small>速度单位为 tok/s。整批 = 未取整的单请求速度 × ${bs}。</small>`;
+      const threshold = ((Math.min(tEager,tGraph,tPdl ?? Infinity) - layers * 0.0012) / tSolMs - 1) * 100;
+      $("#rl-advice").innerHTML = `<b>当前假设下耗时最短的是 ${best.name}</b>。融合额外成本低于约 ${threshold.toFixed(1)}% 时，Megakernel 在此模型中占优。调整滑块观察排名如何变化。
+        <p>${pdl ? "PDL 还需内核显式配合。" : "A100 为 SM80。这里仅比较 BF16，排除 PDL 重叠路径。"}
+        <a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/programmatic-dependent-launch.html" target="_blank" rel="noopener noreferrer">PDL 重叠要求算力版本 ≥ 9.0 ↗</a></p>`;
     };
 
     host.querySelectorAll("select, input").forEach((el) => el.addEventListener("input", calc));
@@ -1329,7 +1335,7 @@
     host.innerHTML = `
       <div class="lab-card">
         <h2>Lab 2 · SM 预算 &amp; Wave 尾波计算器</h2>
-        <p style="color:var(--text-muted);font-size:13.5px">按线程、寄存器与共享内存预算检查配置。H20 预设采用 Cohere 风格的 12 个线程束教学配额。第一层和第二层的块数来自第 00 章的 FFN 切分，90 块仅用于观察极端尾波。</p>
+        <p>按线程、寄存器与共享内存预算检查配置。H20 预设采用 12 个线程束的教学配额，复算第 00 章三算子的尾波。要按双 CTA 簇、16 个线程束和共享专家复算 MegaMoE，请进入 <a href="#lab:sm100">Lab 4 · SM100 调度</a>。</p>
         <div class="preset-bar">
           <span style="font-size:12px;color:var(--text-dim);margin-right:4px">快捷预设：</span>
           ${Object.entries(presets).map(([k, p]) => `<button type="button" class="filter-pill" data-preset="${k}">${escapeHtml(p.label)}</button>`).join("")}
@@ -1526,6 +1532,12 @@
 
   // Lab 3: PTX & Source Symbol Explorer
   function renderLabSymbols(host) {
+    function sourceLink(s) {
+      if (s.symbol === "griddepcontrol") return '<a class="mk-source" href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/programmatic-dependent-launch.html" target="_blank" rel="noopener noreferrer">NVIDIA · PDL 文档 ↗</a>';
+      if (!s.source) return "";
+      const [path, from, to] = s.source;
+      return `<a class="mk-source" href="${DATA.deepGemm}/${path}#L${from}-L${to}" target="_blank" rel="noopener noreferrer">${escapeHtml(path)} · L${from}–${to} ↗</a>`;
+    }
     const cats = ["全部", ...Array.from(new Set(DATA.symbolCatalog.map((s) => s.category)))];
     let curCat = "全部";
     let curQ = "";
@@ -1533,7 +1545,7 @@
     host.innerHTML = `
       <div class="lab-card">
         <h2>Lab 3 · PTX 内存序 &amp; 源码符号速查</h2>
-        <p style="color:var(--text-muted);font-size:13.5px">按分类或关键词查找三算子案例与 DeepGEMM MegaMoE 的调度、同步和计算符号。点击章号定位该符号，折叠的源码说明会自动展开。</p>
+        <p>点击章号查看正文，点击行号打开 DeepGEMM <code>09e7d8e</code>。离线时可按路径与行号查找。Weight Prefetch 和 setmaxnreg 指向实现示例，通用概念保留章内讲解。</p>
         <input id="sym-search" class="ctrl-input" style="width:100%;max-width:420px;margin:10px 0 12px" placeholder="筛选 TaskInfo、tcgen05、L2KBlockDependency…" />
         <div class="chip-bar" id="sym-cats">${cats.map((c) => `<button class="filter-pill${c === "全部" ? " active" : ""}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>
         <div id="sym-table-wrap" class="table-scroll"></div>
@@ -1549,13 +1561,13 @@
       });
       $("#sym-table-wrap").innerHTML = `
         <table class="sym-table">
-          <thead><tr><th>符号 / 术语</th><th>分类</th><th>技术说明</th><th>出现章节</th></tr></thead>
+          <thead><tr><th>符号 / 术语</th><th>分类</th><th>技术说明与源码</th><th>章节</th></tr></thead>
           <tbody>
             ${rows.map((s) => `
               <tr>
                 <td><code>${escapeHtml(s.symbol)}</code></td>
                 <td><span class="sym-chip">${escapeHtml(s.category)}</span></td>
-                <td>${escapeHtml(s.desc)}</td>
+                <td>${escapeHtml(s.desc)}${sourceLink(s)}</td>
                 <td>${s.chapters.map((cid) => `<button class="sym-go-btn" data-go-ch="${escapeHtml(cid)}">${escapeHtml((chapterMap.get(cid)?.label || cid).split("·")[0].trim())}</button>`).join(" ")}</td>
               </tr>
             `).join("") || `<tr><td colspan="4" style="color:var(--text-muted);text-align:center;padding:18px">无匹配条目</td></tr>`}
