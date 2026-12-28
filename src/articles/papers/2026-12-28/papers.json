@@ -1,7 +1,7 @@
 {
   "date": "2026-12-28",
   "title": "2026-12-28 论文精选",
-  "lede": "今日主题是把 KV cache 与投机解码推向极限：远端 CPU KV、跨层共享 2KB token、按层预测 key 预取，加上 NPU 上的草稿树与解耦草稿训练；调度侧有 serverless 推拉混合模型与长上下文序列流水并行。",
+  "lede": "今日主线是「调度与复用」：serverless 推拉混合调度、在线 JIT 集群调度策略演化、视觉 token 与 KV 的联合复用、MoE 的混合精度 KV 分配；长上下文侧则有循环 LM 的跨 pass KV 复用与模态路由混合注意力。",
   "stats": {
     "selected": 10,
     "channels": 3,
@@ -26,96 +26,6 @@
       "channel": "AI Infra",
       "countText": "4 篇推荐",
       "papers": [
-        {
-          "title": "Rivus: Out of HBM? Serving Infinite Remote CPU KV Cache at Local GPU Speed",
-          "score": 4.6,
-          "channel": "AI Infra",
-          "category": "cs.DC",
-          "date": "2026-12-25",
-          "authors": "Zhuoran Zhu, Hao Lin, Yida Wang, Yiming Zhou, Quanlu Zhang, Xiuhong Li et al.",
-          "institutions": "清华大学, 无问芯穹 (Infinigence AI), 中关村学院, 上海交通大学",
-          "abstract": "Rivus 是一个把 KV cache 放到远端 CPU 内存、却仍以接近本地 GPU 速度提供服务的分布式缓存框架。其数据面解决三个问题：消除 PagedAttention 分页布局造成的 RDMA 传输碎片化；把按层组织的远端传输与 prefill 计算重叠；把远端传输对 GPU 前向执行的干扰压到最低。当整份 KV cache 常驻远端 CPU 内存时，在 16K–128K 前缀、2K–8K 续写长度下仍能保持本地 GPU 性能的 95.4%–99.7%（缓存命中率 66.7%–98.5%）。在集群层面，单节点可能同时存在大量 KV 换入换出与 prefill-to-decode 迁移，Rivus 在计算重叠窗口内按「刚好按时完成」的最小带宽调度这些传输，并相应改造控制面以支持此类传输。",
-          "contributions": [
-            "提出面向远端 CPU KV cache 的数据面：解决 PagedAttention 带来的 RDMA 碎片、层粒度传输与 prefill 重叠、以及对 GPU 前向的低干扰。",
-            "在集群控制面引入带宽感知调度：把所有并发 KV 传输塞进计算重叠窗口，并根据「按时完成所需的最小带宽」分配带宽。",
-            "在 GLM-5.3、DeepSeek-V4-Pro、Llama 4 Maverick 三个前沿模型上验证，显著优于 Mooncake、LMCache、FlexKV 三个基线。"
-          ],
-          "conclusions": [
-            "把 KV cache 完全移出 HBM 时，性能损失可控制在 1%–5% 量级，说明「HBM 不够用只能降 batch」并非唯一出路。",
-            "收益在大前缀（16K–128K）场景更明显，因为这类负载的 KV 容量压力最大、而计算重叠窗口也最长。"
-          ],
-          "experiments": [
-            "远端 CPU KV cache 下性能达本地 GPU 的 95.4%–99.7%（16K–128K 前缀，命中率 66.7%–98.5%）。",
-            "TTFT 最多降低 19.9×，同等 TTFT 下 prefill 重负载吞吐最高提升 3.13×（对比 Mooncake/LMCache/FlexKV）。",
-            "在 GLM-5.3、DeepSeek-V4-Pro、Llama 4 Maverick 等前沿模型与代表性负载上评测。"
-          ],
-          "significance": "把困在 HBM 容量墙里的 KV cache 推到远端 CPU，同时用数据面与控制面的协同把「跨机取 KV」的延迟几乎完全藏在计算里。",
-          "arxivUrl": "https://arxiv.org/abs/2612.40458",
-          "pdfUrl": "https://arxiv.org/pdf/2612.40458.pdf",
-          "index": 1,
-          "takeaway": "远端 CPU KV cache 可跑出本地 GPU 的 95%–99.7% 性能，TTFT 最多降 19.9×。",
-          "keyExperiment": "整份 KV cache 置于远端 CPU 内存，在 16K–128K 前缀下仍达本地 GPU 性能的 95.4%–99.7%，TTFT 最多降 19.9×。"
-        },
-        {
-          "title": "PlateauTree: Hardware-Tile-Aligned Draft-Tree Speculative Decoding on Ascend NPUs",
-          "score": 4.5,
-          "channel": "AI Infra",
-          "category": "cs.DC",
-          "date": "2026-12-25",
-          "authors": "Ahmet Emin Yetkin, Huang Zijun, Li Jinxi",
-          "institutions": "华为 (Huawei, Ascend Compute Department / SADC)",
-          "abstract": "草稿树投机解码比线性链能提高接受长度，但在静态加速器图执行的现代混合注意力 LLM 上很难真正提速：均匀扩展的树会跨过矩阵乘的分块门槛并触发 MoE 专家扇出，分支验证与静态分页 KV、循环状态更新冲突，朴素的树状态快照又要吃掉数十 GB HBM。PlateauTree 是 vllm-ascend 中一个免训练、无损的草稿树运行时，且不需要改动 vLLM 调度器：用置信度门控的 Comb 树把树预算对齐到标定后的硬件 tile 平台；用只读 Split-KV FAV3 注意力加单次 KV 提交消除被拒绝分支的 KV 写入；在片上 Unified Buffer 内完成通用 ragged Gated DeltaNet 树的验证；把动态 Markov 树构建融合进单个 Triton kernel；同时支持零开销贪心与无损随机采样。",
-          "contributions": [
-            "用硬件标定的「tile 平台」决定草稿树形状（置信度门控 Comb 树），避免均匀扩展跨过分块门槛触发 MoE 专家扇出。",
-            "通过只读 Split-KV FAV3 注意力与单次 KV 提交，彻底省掉被拒绝分支的 KV 写入；GDN 树验证全程在片上 Unified Buffer 内完成。",
-            "动态 Markov 树构建融合为单个 Triton kernel，并提供 TREE_MODE=auto 的零开销门控，在树不占优的区间自动退回线性投机。"
-          ],
-          "conclusions": [
-            "在 NPU 上做投机解码的主要障碍不是算法而是分块与状态管理，按硬件 tile 对齐树形状比单纯扩大树更有效。",
-            "混合注意力（尤其含 Gated DeltaNet 层）模型需要专门的树验证路径，否则状态回滚成本会吞掉全部收益。"
-          ],
-          "experiments": [
-            "GDN 重放 HBM 相比状态快照方案最多降低 63.8×，比同期 RecoverSSM-Tree 快 1.16×–1.31×。",
-            "端到端吞吐在 Muse Glimmer 1.5 30B 上最高 +15.7%（c=16 时 +14.9%），在 75% GDN 层的 Qwen3.8-27B 上最高 +6.0%。",
-            "在 Ascend 950DT 上覆盖 dense、MoE 与滑动窗口混合 VLM 三类模型。"
-          ],
-          "significance": "在国产 NPU 的静态图执行约束下，把草稿树投机解码做成了无需改调度器即可用的无损加速路径。",
-          "arxivUrl": "https://arxiv.org/abs/2612.40521",
-          "pdfUrl": "https://arxiv.org/pdf/2612.40521.pdf",
-          "index": 2,
-          "takeaway": "按硬件 tile 平台裁剪的草稿树 + 片上 GDN 验证，让 Ascend NPU 上投机解码端到端吞吐提升最高 15.7%。",
-          "keyExperiment": "GDN 重放 HBM 最多降低 63.8×，端到端吞吐在 Muse Glimmer 1.5 30B 上最高 +15.7%。"
-        },
-        {
-          "title": "TorchSpec: A Framework for Disaggregated Speculative Decode Training",
-          "score": 4.4,
-          "channel": "AI Infra",
-          "category": "cs.DC",
-          "date": "2026-12-25",
-          "authors": "Yubo Wang, Yinghui Liu, Qingyang Wu, Doğaç Eldenk, Yineng Zhang",
-          "institutions": "LightSeek Foundation",
-          "abstract": "EAGLE-3、DFlash 等主流草稿模型训练算法需要每个 token 的目标模型隐藏状态，因此要为数十亿到上万亿参数的目标模型跑前向。以 Kimi-K3 为例，常用数据配方约 30 万条、单条最长 64K token，离线生成要先写出数十 TB 隐藏状态，才能开始草稿训练；换目标 checkpoint 或换捕获层就要全部重生成。在 64K 上下文的 Kimi-K3 配置下，目标权重与草稿训练状态（前向 KL 损失）合计超过单卡显存；同机部署还会把推理与训练容量比例写死。TorchSpec 把目标推理与草稿训练拆成两个独立伸缩的 GPU 池，用存储层在有界内存内流式传输目标状态，并设计离线重放模式支持 DSpark、DFlash 这类需要多轮复用的算法。",
-          "contributions": [
-            "把投机解码训练解耦为「目标推理池 + 草稿训练池」，两者独立配比，用流式状态存储取代数十 TB 的隐藏状态落盘。",
-            "设计离线重放模式，让需要多轮遍历同一批数据的算法（DSpark、DFlash）在解耦架构下仍可高效训练。",
-            "用该框架训练并开源了 Kimi-K3 的 EAGLE-3、DFlash2、DSpark 草稿模型，支持最长 64K 上下文且不写隐藏状态到磁盘。"
-          ],
-          "conclusions": [
-            "把隐藏状态生成变成流式数据面，投机解码训练从「先攒 TB 级数据再训」变成可在线迭代的流水线。",
-            "解耦后的容量配比可按负载调整，为在线草稿训练（从在线推理服务采样本）铺路。"
-          ],
-          "experiments": [
-            "单次 DSpark 训练处理约 21.8 亿输入 token，耗时约 1.1K GPU 小时。",
-            "DFlash2 草稿在 concurrency=1 时把服务吞吐提升 2.1×，concurrency=32 时 +1.16×。",
-            "在 Kimi-K3 上以最长 64K 上下文训练 EAGLE-3/DFlash2/DSpark 三套草稿模型，全程未向存储写隐藏状态。"
-          ],
-          "significance": "把前沿模型投机解码草稿训练的数据面彻底重构，使 TB 级隐藏状态写盘成为历史。",
-          "arxivUrl": "https://arxiv.org/abs/2612.40677",
-          "pdfUrl": "https://arxiv.org/pdf/2612.40677.pdf",
-          "index": 3,
-          "takeaway": "解耦目标推理与草稿训练，Kimi-K3 的 64K 草稿训练无需落盘，DFlash2 在 c=1 时吞吐 2.1×。",
-          "keyExperiment": "DFlash2 草稿让服务吞吐在 concurrency=1 时提升 2.1×，concurrency=32 时提升 1.16×。"
-        },
         {
           "title": "Magnet: Cache-Aware Push&Pull Scheduling for Serverless Inference Services",
           "score": 4.3,
@@ -142,9 +52,99 @@
           "significance": "把「缓存亲和 + 混合推拉调度」抽象成可插拔原语，让 serverless 平台也能承载 KV 缓存友好的推理服务。",
           "arxivUrl": "https://arxiv.org/abs/2612.39965",
           "pdfUrl": "https://arxiv.org/pdf/2612.39965.pdf",
-          "index": 4,
+          "index": 1,
           "takeaway": "推拉混合调度 + 缓存亲和路由，让 serverless 上的 TTFT 降 26.55%、端到端延迟降 91.5%。",
           "keyExperiment": "在 100 req/s 下相比纯 push 调用把端到端延迟降低 91.5%，LLM 场景 TTFT 比专用 router 低 26.55%。"
+        },
+        {
+          "title": "RSI-Scale: Evolving Agentic Data Synthesis Systems at Scale in Minutes",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Tingfeng Lan, Haoyu Zhao, Huaizheng Zhang, Qinlong Wang, Boshi Wang, Xi Yang et al.",
+          "institutions": "ByteDance Seed, University of Virginia",
+          "abstract": "Agent 数据合成让集群负载不断漂移，静态调度器难以高效服务。作者提出 RSI-Scale：一个可编程策略运行时把集群调度逻辑作为 JIT 策略在线更新、不打断在跑任务；配套 Sim-Scale 是一个快速、经 agent 标定的 CPU 集群模拟器，用于把策略演化搬到真实 GPU 之外。评测覆盖六种多轮 agent 负载与 BoN rollout，其中 DeepSeek-V4.1-Flash-1017 为自己的集群演化调度策略。Sim-Scale 预测真实吞吐的平均误差 1.3%，比 Frontier 快 45–200× 且零 GPU 开销；策略每轮 1.5–2.2 分钟演化，重负载下吞吐达最强基线的 1.11–4.64×。在服务超 40 万并发多轮 agent 的生产集群上，它 4–5 秒内响应突发与引擎降级，12–40 秒完成增量策略更新。",
+          "contributions": [
+            "可编程策略运行时：把集群调度逻辑当 JIT 策略在线替换，毫秒级原子切换且不中断在跑任务。",
+            "Sim-Scale：agent 标定的 CPU 集群模拟器，把「试一个调度策略」从数千 GPU 小时压到零 GPU 成本。",
+            "让被服务模型为自己的集群演化调度策略，形成分钟级闭环，覆盖六种多轮 agent 负载。"
+          ],
+          "conclusions": [
+            "调度策略搜索的真正瓶颈是评估成本，把评估搬到 CPU 模拟器上才有可能做到分钟级迭代。",
+            "在线改调度策略在超大规模生产集群上可行：增量更新约十余秒、零请求错误。"
+          ],
+          "experiments": [
+            "Sim-Scale 预测实时吞吐的平均误差 1.3%，比 Frontier 快 45–200×、零 GPU 开销。",
+            "策略演化每轮 1.5–2.2 分钟，重负载下吞吐为最强基线的 1.11–4.64×。",
+            "40 万+ 并发 agent 的生产集群：4–5 秒响应突发，KV 紧张时持续吞吐比 ThunderAgent 最高 1.91×（跨 GPU 型号 3.20×），比 llm-d 最高 +29.8%。"
+          ],
+          "significance": "把「模型自己给自己的集群演化调度策略」做成分钟级闭环，直面 agent 负载剧烈漂移的调度难题。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40527",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40527.pdf",
+          "index": 2,
+          "takeaway": "CPU 模拟器评估 + JIT 在线改策略，让调度策略演化缩到分钟级，生产集群吞吐最高 1.91×。",
+          "keyExperiment": "Sim-Scale 吞吐预测误差 1.3%、比 Frontier 快 45–200×，重负载下吞吐达最强基线 1.11–4.64×。"
+        },
+        {
+          "title": "TokenBox: Reusing Vision Tokens for Fast and Efficient VLM Serving",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Jinyeong Lim, Yunheon Lee, Hwijoon Lim, Sungjae Chung, Dongsu Han, Jaehong Kim",
+          "institutions": "KAIST, Meta, Inha University",
+          "abstract": "视觉语言模型越来越多用于视频理解，视频 agent 的兴起让高效 VLM 服务成为重要的系统问题：多用户与多 agent 并发时，请求常反复读取同一批视频帧，复用已有计算成为关键。现有系统用 KV cache 或 embedding cache（或两者）复用，但这些缓存难扩展到高并发——过大难以保留、跨 prompt 与跨模型难复用、且彼此孤立管理。视觉 token 则小到可为众多用户长期保留，并可跨 prompt、跨模型复用。TokenBox 把视觉 token 与 KV cache 放在一起存、从两者服务请求：随负载在两者间划分存储容量，并为每个请求决定哪些 KV 从缓存取、哪些用视觉 token 重算。",
+          "contributions": [
+            "指出视觉 token 是比 KV cache/embedding cache 更适合高并发复用的粒度：小、可跨 prompt 与跨模型复用。",
+            "提出视觉 token 与 KV cache 的联合管理：按负载动态划分存储容量。",
+            "逐请求决策「取 KV 还是用视觉 token 重算」，并集成进 vLLM。"
+          ],
+          "conclusions": [
+            "VLM 服务的复用层不能只盯着 KV cache，视觉 token 提供了容量更省的中间粒度。",
+            "两类缓存互补且会互相挤压容量，必须放在同一套策略下联合调度。"
+          ],
+          "experiments": [
+            "在四类视频负载上，平均 TTFT 最多降低 45.6%。",
+            "goodput 达到最佳基线的 1.9×。",
+            "达到相同命中率所需存储容量最多减少 7×。"
+          ],
+          "significance": "为视频类 VLM 服务找到「视觉 token 复用」这一更省的粒度，并把它与 KV cache 联合调度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40534",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40534.pdf",
+          "index": 3,
+          "takeaway": "把视觉 token 与 KV cache 联合管理与调度，VLM 服务 TTFT 最多降 45.6%、goodput 1.9×。",
+          "keyExperiment": "TTFT 最多降低 45.6%，goodput 达最佳基线 1.9×，相同命中率下存储节省最多 7×。"
+        },
+        {
+          "title": "KVSteer: Configuration-Aware Mixed-Precision KV Cache Allocation for Sparse MoE Models",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.AI",
+          "date": "2026-12-25",
+          "authors": "An He, Yao Wang, Haibin Zhang, Yufei Cheng",
+          "institutions": "西安电子科技大学",
+          "abstract": "跨层混合精度量化在固定 KV cache 预算下把精度在层间重新分配，以缓解低比特压缩的损失。现有方法按局部重建误差或静态层敏感度给层组排序。作者在稀疏 MoE 模型上发现两件反直觉的事：局部分组 KV 误差下降更多的层组，端到端功能收益并不一定更大，因为精度变化会改变下游专家选择；甚至同一层组提精度在一个配置里降低功能损失、在另一配置里反而增加。于是问题从「估计单个层组的敏感度」转为「在完整配置上优化功能表现」，KVSteer 用自然执行时的功能反馈指导层组间的精度交换，并以共享前缀复用与认证式候选淘汰压低搜索成本。",
+          "contributions": [
+            "揭示稀疏 MoE 中局部 KV 误差下降与端到端收益不单调：精度变动会改变下游专家选择。",
+            "提出 KVSteer：用真实执行的功能反馈驱动层组间精度交换，替代静态敏感度排序。",
+            "用共享前缀复用 + 认证式候选淘汰减少评估成本，搜索加速 3.31× 且不改变结果。"
+          ],
+          "conclusions": [
+            "MoE 的 KV 混合精度分配必须看整配置的功能反馈，按层敏感度静态排序会选错层。",
+            "带认证的候选淘汰让这种「按功能搜索」的代价降到可用范围。"
+          ],
+          "experiments": [
+            "在六个稀疏 MoE 模型上，KVSteer 的平均 KL 散度均低于局部敏感度分配。",
+            "三个预算下平均下游任务分均最高；5-bit 时平均 KL 比最强基线低 7.2%。",
+            "搜索前向加速 3.31×，同时保持搜索结果不变。"
+          ],
+          "significance": "把 MoE 的 KV 混合精度分配从「按敏感度排序」升级为「按功能反馈搜索」。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40477",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40477.pdf",
+          "index": 4,
+          "takeaway": "MoE 的 KV 混合精度要按整配置功能反馈搜索，5-bit 时 KL 比最强基线低 7.2%。",
+          "keyExperiment": "六个稀疏 MoE 模型上 5-bit 平均 KL 降低 7.2%，三个预算下平均下游分最高，搜索加速 3.31×。"
         }
       ]
     },
@@ -249,34 +249,34 @@
       "countText": "3 篇推荐",
       "papers": [
         {
-          "title": "PanPipe: Generalized Sequence Pipeline Parallelism across Attention Mechanisms for Long-Context LLM Training",
-          "score": 4.3,
+          "title": "HyLin: Modality-Aware Hybrid Attention for Efficient Long-Context Vision-Language Models",
+          "score": 4.2,
           "channel": "Architecture",
-          "category": "cs.DC",
+          "category": "cs.AI",
           "date": "2026-12-25",
-          "authors": "Lingyun Zhang, Shixi Yang, Kaige Mao, Henghua Zhang, Shilei Gu, Shiyong Li et al.",
-          "institutions": "百度, 哈尔滨工业大学",
-          "abstract": "序列流水并行（SPP）把序列切成 chunk 当作流水线微批，是长上下文训练的常用手段。现有 SPP 面向稠密注意力，用单一代价函数建模 chunk 成本并在 chunk 间平衡。但现代 LLM 采用稀疏、线性与混合注意力后，不同注意力算子、前向/反向 pass 与流水级之间的成本异质性打破了单一函数假设，甚至把前向与反向的成本峰值推到不同 chunk 上，于是即使分区代价平衡，1F1B 的槽时长上界仍被抬高。PanPipe 用带吞吐标定、依赖 pass 与 stage 的代价模型，通过预算解耦的双层求解直接最小化 1F1B 槽时长上界，并以与注意力机制无关的 chunk 调度器执行所得分区。",
+          "authors": "Xuerui Qiu, FangZhi Zhong, Shaowei Gu, Jianing Liu, JiaKui Hu, Jiabo Tong et al.",
+          "institutions": "中科院自动化研究所, 中国科学院大学, 中关村学院",
+          "abstract": "VLM 扩展到超长序列时，softmax 注意力的二次复杂度成为多模态理解与视频生成的瓶颈。现有层间混合保留昂贵的全注意力层，层内均匀混合忽略模态结构，稀疏视频方法又常保留完整 KV cache。作者的分析显示模态、注意力头与深度之间存在显著异质性：视觉行往往弥散可压缩，文本行需要精确 token 级检索，跨模态质量分布不均使「统一替换」不安全。为此提出 HyLin（Hybrid Linear）架构，核心是模态路由的混合注意力模块 HLWA：在可替换层里视觉 query 走常量状态的全局线性注意力流、文本在前缀上做因果 softmax 注意力，再恢复多模态行序；理论引导标定与下游敏感度选出高风险层，保留 25% 全注意力层。",
           "contributions": [
-            "建模注意力算子、前向/反向 pass、流水级三个维度的成本异质性，打破 SPP 的单一代价函数假设。",
-            "提出预算解耦的双层求解方法，直接最小化 1F1B 槽时长上界（而非只平衡分区代价）。",
-            "给出注意力机制无关的 chunk 调度器，可同时服务稀疏、线性与混合注意力的长上下文训练。"
+            "提出模态路由的混合注意力模块 HLWA：视觉 query 走常量状态全局线性流，文本前缀保留精确 softmax 检索。",
+            "用理论引导标定加下游敏感度挑出高风险层，只保留 25% 的全注意力层。",
+            "设计四阶段课程（算子对齐、层选择、视觉-语言蒸馏、SFT），并把同一原则推广为视频 DiT 的双向算子变体。"
           ],
           "conclusions": [
-            "混合注意力下 chunk 代价不再单一，前反向峰值错位会让「代价平衡的分区」仍达不到最优槽时长，必须显式优化上界。",
-            "该框架把 SPP 从稠密注意力推广到任意注意力机制，可直接替换 Megatron 的序列并行调度。"
+            "长上下文 VLM 的注意力要按模态分工：视觉做全局压缩、文本保留精确检索，统一稀疏化会伤精度。",
+            "只留少量全注意力层即可守住质量，压缩的收益主要来自视觉侧。"
           ],
           "experiments": [
-            "相比 Megatron，在三种 LLM 架构、最长 1M token 下最高 1.45× 加速，峰值显存最高降低 2.15×。",
-            "使能 18 种 Megatron 会 OOM 的配置。",
-            "相比均匀切分，在全部 24 个可运行的 256K–1M 设置上均领先，最高 1.30× 加速。"
+            "HyLin-7B 在多项基准上紧跟全注意力 teacher，64K token 时 prefill 快 2.1×、decode 快 3.6×，显存降低 3.4×。",
+            "视频 DiT 变体让 HunyuanVideo-13B 加速 1.94×，VBench 质量具竞争力。",
+            "仅保留 25% 的全注意力层。"
           ],
-          "significance": "让序列流水并行跟上稀疏/线性/混合注意力的成本结构，长上下文训练的显存与吞吐同时受益。",
-          "arxivUrl": "https://arxiv.org/abs/2612.40826",
-          "pdfUrl": "https://arxiv.org/pdf/2612.40826.pdf",
+          "significance": "用模态路由取代「统一稀疏」，为长上下文 VLM 给出可落地的线性混合注意力架构。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41283",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41283.pdf",
           "index": 8,
-          "takeaway": "按 pass/stage 标定的代价模型 + 槽时长上界优化，长上下文训练比 Megatron 快 1.45×、显存省 2.15×。",
-          "keyExperiment": "最长 1M token 下比 Megatron 最高快 1.45×、峰值显存降 2.15×，并解锁 18 个原本 OOM 的配置。"
+          "takeaway": "视觉压缩 + 文本精确检索的模态路由混合注意力：64K 时 prefill 2.1×、decode 3.6×、显存降 3.4×。",
+          "keyExperiment": "HyLin-7B 在 64K 上下文 prefill 快 2.1×、decode 快 3.6×、显存降 3.4×，质量紧跟全注意力 teacher。"
         },
         {
           "title": "Faster Inference and Training of Large Language Models using Strassen-like Matrix Multiplication Algorithms",
@@ -309,34 +309,34 @@
           "keyExperiment": "H200 上训练比 FSDP 少 12% 时间，prefill P90 延迟比 vLLM 低 28%，准确率损失可忽略。"
         },
         {
-          "title": "The 2KB Token: Attending Directly to a Shared Cross-Layer KV Cache",
-          "score": 4.2,
+          "title": "Good Readers Can Be Poor Writers: KV Cache Reuse in Looped Language Models",
+          "score": 4.1,
           "channel": "Architecture",
           "category": "cs.LG",
           "date": "2026-12-25",
-          "authors": "Lucian Bicsi",
-          "institutions": "Hashgrid, 布加勒斯特大学",
-          "abstract": "长上下文推理受 KV cache 限制。在 Qwen3-4B 上，一个 token 的 K/V 用 bf16 存要 147 KB，一张 24GB GPU 只能跑四条 32K 并发序列（Llama-3.1-8B 只能两条）。作者把一个 token 所有层的 K/V 压缩 64–72× 成一个共享的 2KB int4 码，并直接在融合 Triton kernel 里对该码做注意力，全程不把 K/V 解包回 bf16。每层只读取该码中与深度相关的循环切片，使单层访存量比 bf16 低 2.67× 且零近似。模型权重全部冻结，只用自蒸馏 KL 修复在单卡上离线训练几小时线性编码器与解码器。",
+          "authors": "Mengqi Li, Xiao Li",
+          "institutions": "香港中文大学（深圳）",
+          "abstract": "循环 Transformer 每个 token 把同一组层复用 R 个 pass，每个 pass 都写入新的 KV。由于每个 pass 读早期 KV 并前传隐藏状态，即使被丢弃的 pass 也会重塑后续写入——「读缓存的策略」与「写缓存的策略」彼此耦合。作者在冻结的 Ouro 与 ARLoop 上分离读写角色，发现强读者可能是差写者：Ouro-1.4B（1,280 条 MMLU-Pro）上，半 KV 策略 1133 在 Ouro 自己的缓存上领先 1222 4.4 分，但各自建缓存时反落后 8.0 分。追踪读依赖可给出精确 prefill 关键路径、复制上界与 2^R−R−1 个双槽策略的 2R−3 个前缀类。在 vLLM 中按类键控前缀可防静默损坏并把 8K 服务时间减半，只读末端复用（RTR-RO）跨深度共享已训练深度前缀，prefill 快 2.97×。",
           "contributions": [
-            "把所有层的 K/V 压成一个共享的 2KB int4 码（64–72×），并设计「直接在编码上算注意力」的融合 Triton kernel。",
-            "用深度局部的循环切片保证每层只读自己需要的那一段，单层访存降 2.67× 且不引入近似误差。",
-            "冻结模型权重，只靠自蒸馏 KL 修复在单卡几小时内训练线性编码/解码器，可即插即用到现有模型。"
+            "分离读写角色，揭示循环 LM 的 KV 复用中「强读者可能是差写者」，读策略会通过被丢弃的 pass 改变写出的缓存。",
+            "给出读依赖的形式化分析：精确 prefill 关键路径、复制上界、双槽策略的前缀类计数（2R−3 类）。",
+            "在 vLLM 落地按前缀类键控的缓存（防静默损坏）与只读末端复用（RTR-RO），后者跨深度共享已训练深度前缀。"
           ],
           "conclusions": [
-            "跨层共享一个紧凑码比逐层独立压缩更省，并让「不解包直接算」成为可能，这是访存与容量同时获益的关键。",
-            "与 SnapKV 等驱逐方法正交，可叠加到 1KB/token（144×）且不掉精度。"
+            "循环 LM 的 KV 复用必须按前缀类区分，否则会静默损坏缓存、并选出错误的复用策略。",
+            "跨深度共享已训练深度前缀后，部分场景下多做循环 pass 比原生更深模型更划算。"
           ],
           "experiments": [
-            "在 Qwen3-4B 与 Llama-3.1-8B-Instruct 上，8 任务 LongBench 保留 bf16 的 98.8%–99.3%，32K RULER 针检索与 bf16 持平。",
-            "与 SnapKV 叠加后达 1KB/token（144×）且零精度损失。",
-            "单张 24GB L4 上比 FlashDecoding bf16 更快（比逐层重建 K/V 快 7.9–9.0×），支持 21–32× 更大 batch（最多 64 条并发 32K 序列、>2M 缓存 token），峰值吞吐高 2.0–5.25×。"
+            "Ouro-1.4B 上策略 1133 与 1222 的差距：在共享缓存上领先 4.4 分，各自建缓存时落后 8.0 分。",
+            "vLLM 中按类键控前缀让 8K 服务时间减半（256 并发回复 1.04×）。",
+            "RTR-RO 使 prefill 快 2.97×，12 个 pass 时显存从 72 GiB 降到 24 GiB。"
           ],
-          "significance": "用「跨层共享 2KB int4 码 + 直接对码做注意力」把每 token 的 KV 成本压到原来的 1/70 左右，容量受限场景的 batch 与吞吐同时放大。",
-          "arxivUrl": "https://arxiv.org/abs/2612.40502",
-          "pdfUrl": "https://arxiv.org/pdf/2612.40502.pdf",
+          "significance": "给循环语言模型的 prefix caching 划出正确性边界，并给出跨深度复用的实用方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41143",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41143.pdf",
           "index": 10,
-          "takeaway": "每 token 的 KV 压成共享 2KB int4 码（64–72×），LongBench 保留 98.8%–99.3%，24GB 卡可跑 64 条并发 32K 序列。",
-          "keyExperiment": "8 任务 LongBench 保留 bf16 的 98.8%–99.3%，单张 24GB L4 峰值吞吐提升 2.0–5.25×。"
+          "takeaway": "循环 LM 里读写角色耦合，KV 复用要按前缀类键控；RTR-RO 让 prefill 快 2.97×。",
+          "keyExperiment": "RTR-RO 使 prefill 快 2.97×、12 pass 显存 72→24 GiB；按类键控前缀让 8K 服务时间减半。"
         }
       ]
     }
