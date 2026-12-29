@@ -1,0 +1,339 @@
+{
+  "date": "2026-12-29",
+  "title": "2026-12-29 论文精选",
+  "lede": "今日主线是「内存与通信的账算清楚」：跨地域 GPU 训练的出口费与流水线排序、LLM 服务选型搜索、燃烧权重换 KV 空间、视频世界模型的精确回滚，外加 2-bit 扩散 MoE、自适应稀疏注意力与状态空间模型的状态剪枝。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 442
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "The Cost of Going Wide: LLM Training across Geo-Distributed GPU Networks",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Rabimba Karanjai, Yang Lu, Jianyi Yang, Lei Xu, Weidong Shi",
+          "institutions": "University of Houston",
+          "abstract": "跨地域 GPU 站点联合训练被视作单一大数据中心的替代方案，但其经济性缺少定量回答。本文将 profile 驱动的 vTrain 模型扩展到跨数据中心 TCP 广域链路上的流水线切分，以 Megatron-Turing NLG 530B 为对象，在未调优 TCP 到调优传输的区间内给出结果。三条结论贯穿全区间：每切一刀流水线出口流量就增加，多供应商价格下 3 站点多花单站点预算的 28%、17 站点达 226%，因此 17 站点永不回本、7 站点至少需 85% 节点折价；流水线排序重要，贪心排序在规模上不够；更快的加速器反而放大跨区训练代价。时间惩罚取决于传输：3 站点区域内 1.00-1.07x，跨美国 1.01-1.60x，跨三大洲 1.23-4.77x。调优传输后出口费成为束缚成本，三大洲仍需 42% 折价。作者发布 vTrainNet 以便随网络与价格重算前沿。",
+          "contributions": [
+            "把 vTrain 扩展到跨站点、跨数据中心的广域 TCP 流水线，可复算地理分布式 3D 并行训练的成本前沿",
+            "量化出口费、流水线排序、传输调优与加速器速度四个因素对多站点回本门槛的影响",
+            "给出具体折价门槛：17 站点永不回本，跨三大洲 3 站点需 42%-85% 节点折价"
+          ],
+          "conclusions": [
+            "跨站点同步训练的经济性对站点数与广域传输质量极度敏感，出口流量与最慢链路共同决定可行性",
+            "大规模下贪心流水线排序已不够用，且更快的加速器会放大跨区域惩罚"
+          ],
+          "experiments": [
+            "530B 模型 3D 并行仿真：3 站点同区域内 slowdown 1.00-1.07x，跨美国 1.01-1.60x，跨三大洲 1.23-4.77x",
+            "多供应商价格下出口费：3 站点 +28%，17 站点 +226% 单站点预算，17 站点永不回本",
+            "未调优 TCP 下单次跨区传输耗时不低于一个流水段计算；调优后三大洲 3 站点仍需 42% 节点折价"
+          ],
+          "significance": "为「去中心化跨地域训练」提供了可量化的成本边界与可复算工具。",
+          "arxivUrl": "https://arxiv.org/abs/2612.39967",
+          "pdfUrl": "https://arxiv.org/pdf/2612.39967.pdf",
+          "index": 1,
+          "takeaway": "跨地域 GPU 训练能否回本，主要看出口流量与广域传输调优，站点越多越难。",
+          "keyExperiment": "530B 仿真：跨三大洲 3 站点慢 1.23-4.77x，17 站点出口费 +226% 永不回本。"
+        },
+        {
+          "title": "Surrogate-Guided Measured Search for Cost-Efficient LLM Serving Configurations",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Vishwanath Kumaraswamy, Rohit Saboo, Fatemeh Mansoori, Bharat Bojja, Deepak Gowda, Aditya Aggarwal, Nabeel Ahmad Khan, Prashant Chauhan, Andrei Zinovjev, Dan Liu, Shixian Cui, Abhishek Tiwary, Andrey Skripka, Dan Li 等",
+          "institutions": "Amazon",
+          "abstract": "LLM 服务成本主要由四个选择决定：云实例、推理框架、数值精度与张量并行度。作者实测这四项可把成本拉开 4 倍，而在固定栈上调引擎参数通常只影响几个百分点。组合空间巨大：每个模型与精度下有 12,480-66,200 个可行配置，单次 GPU 基准约需半个 GPU 小时。本文提出 MARS，把这些选择一起搜索：先用公开硬件规格构建 roofline 模型为全部候选排序，每轮在目标硬件上只测一小批并据此校正模型。跨 5 个 LLM、最多 4 个 NVIDIA GPU 家族，MARS 只实测不到 0.3% 的候选，就找到与最便宜实测配置相差约 3% 以内的配置；在固定栈上公开调优器与它打平，收益来自跨栈搜索；与 agent 执行的书面调优协议相比十种设置里五种打平、五种便宜 7-55%；在 Amazon 8 个生产负载上推荐把服务成本中位数降了 20%。",
+          "contributions": [
+            "提出 MARS：联合搜索实例、推理框架、数值精度、张量并行度与引擎参数",
+            "roofline 代理模型加小批量实测的每轮校正式搜索，仅测 0.3% 候选即逼近最优",
+            "在生产负载上验证：8 个 Amazon 负载服务成本中位数降 20%"
+          ],
+          "conclusions": [
+            "服务成本的主要杠杆是「选栈」而非「调参」，跨栈联合搜索才有收益",
+            "代理模型加少量真实测量足以把 6 万级候选空间压到可接受的搜索成本"
+          ],
+          "experiments": [
+            "候选空间 12,480-66,200 配置/模型·精度；四大选择可造成 4x 成本差",
+            "实测不到 0.3% 候选，找到与最优实测配置相差约 3% 以内的配置",
+            "对比 agent 书面调优协议：5/10 打平，5/10 便宜 7-55%；8 个 Amazon 生产负载成本中位数 -20%"
+          ],
+          "significance": "把 LLM 服务选型从人工/agent 反复试错变成可自动化的测量搜索。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40066",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40066.pdf",
+          "index": 2,
+          "takeaway": "服务成本最大杠杆在实例/框架/精度/TP 的选择，roofline 加少量实测即可找到近最优配置。",
+          "keyExperiment": "仅实测 <0.3% 候选即达最优 3% 以内，8 个 Amazon 负载成本中位数 -20%。"
+        },
+        {
+          "title": "Godwit: Burning Model Weights for KV Cache During a Single Generation",
+          "score": 4.1,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-25",
+          "authors": "Hossein Jamali, Frederick C. Harris Jr",
+          "institutions": "University of Nevada, Reno",
+          "abstract": "权重固定的模型有硬性上限：权重 W 与增长的 KV 缓存填满内存 M 后生成就停止。本文研究 Godwit Endurance Inference（GEI）：带嵌套子配置的模型可在生成中逐层烧掉自身权重（只降不升），把释放内存交给 KV 缓存。作者把它形式化为带不可逆燃烧的有限时域控制，用动态规划求日程，并测量三个成立条件：上下文内存需与可燃烧权重预算相当且只在批量服务时成立；跨配置切换有可测分布漂移但未检出精度损失（Gemma 3n E4B）。烧权重按预测延展上限：Qwen3-8B batch=1 恰好多生成 36,864 token；Gemma 3n E4B batch=16 每序列多 19,455 token，距预注册预测仅差 1 token。4k 提示 GEI 解出 62%，SnapKV 36%、StreamingLLM 0%；16k 提示 40% 对 6% 与 0%。",
+          "contributions": [
+            "提出权重自燃烧（GEI）范式，用逐层释放的权重内存换取 KV 缓存容量",
+            "给出带不可逆约束的动态规划燃烧日程，并实测该方法的三个成立条件",
+            "预注册实验验证延展量与预测一致，并在长提示下大幅优于 KV 驱逐方法"
+          ],
+          "conclusions": [
+            "当权重与 KV 增长争抢同一块内存时，按日程烧权重比驱逐 KV 更划算",
+            "大配置写、小配置读的跨配置缓存复用存在分布漂移，但未检出精度代价"
+          ],
+          "experiments": [
+            "Qwen3-8B batch=1 延展 36,864 token，与算术预测完全一致",
+            "Gemma 3n E4B batch=16 每序列 +19,455 token，距预注册预测仅 1 token",
+            "4k 提示 GEI 62% vs SnapKV 36% vs StreamingLLM 0%；16k 提示 40% vs 6% vs 0%"
+          ],
+          "significance": "把模型权重也变成可调度的内存资源，为超长生成提供新的系统杠杆。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40182",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40182.pdf",
+          "index": 3,
+          "takeaway": "单次生成中把用不到的嵌套权重逐层燃烧换 KV 空间，可在等内存下显著延长上下文。",
+          "keyExperiment": "4k 提示解题率 62% vs SnapKV 36%/StreamingLLM 0%，延展量与 DP 预测误差 1 token。"
+        },
+        {
+          "title": "Everett: Exact and Efficient State Restoration for Autoregressive World Models",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Jinyuan Zhang, Shan Yu, Xiukun Huang, Wei Liu, Yang Wang, Kai Chen, Jiangang Kong, Wei Zhou, Yifeng Qian, Harry Xu, Junyi Shu",
+          "institutions": "UCLA, DiDi Research America, DiDi Global, Intel Corporation",
+          "abstract": "生成式视频模型演化为世界模型，其执行是非线性的：需反复回滚到任意历史状态，以从同一状态评估替代动作。现有视频服务系统假设前向滚动 KV 窗口，被迫三选一：保留历史 KV 数秒内耗尽内存；从根或检查点重放，延迟随历史深度增长；近似压缩引入累积漂移。本文提出 Everett，可对任意历史 chunk 边界做按位精确回滚，恢复延迟与存储不随历史长度增长。关键洞察是：KV 依赖在 chunk 粒度链回根，但模型层粒度呈现依赖三角形——跨度由深度与窗口大小固定，底只有每 chunk 一个紧凑输入张量。Everett 为每个已提交 chunk 记录该最小输入，按内存层级物化隐状态加速常见回退，并提供 point-and-branch API，在共享 GPU 上动态调度重放计划。游戏探索、驾驶安全与机器人操作三类任务上保持按位精确，TTFF 最多降 11x，可恢复历史多 24-1,441x。",
+          "contributions": [
+            "发现模型层粒度的依赖三角形，使 chunk 级精确回滚只需为每个 chunk 记录一个最小输入张量",
+            "实现 Everett：分层物化中间隐状态 + point-and-branch API + 与生成共享 GPU 的动态重放调度",
+            "在游戏探索、驾驶安全与机器人操作三场景、三个模型族上验证精确性并大幅降 TTFF"
+          ],
+          "conclusions": [
+            "世界模型分支探索的瓶颈可从「存全部历史 KV」转为「按依赖结构重放最小输入」来解除",
+            "回滚精度与恢复延迟、存储可以同时做到与历史长度无关"
+          ],
+          "experiments": [
+            "三模型族上保持按位精确恢复，首帧平均时间 TTFF 最多降低 11x",
+            "可恢复视频历史比基线多 24-1,441x，且每 chunk 存储与历史长度无关"
+          ],
+          "significance": "为视频世界模型的「回滚-分支」型推理提供了首个精确且有最坏界保证的服务方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40198",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40198.pdf",
+          "index": 4,
+          "takeaway": "世界模型回滚不必保存全部 KV，按层依赖三角形重放最小输入即可精确恢复。",
+          "keyExperiment": "TTFF 最多降 11x，可恢复历史多 24-1,441x，同时保持按位精确。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Layer-wise Adaptive Gradient Compression with Generalized Error Estimation",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-25",
+          "authors": "Adrian Duric, Preben Nicholai Castberg, Oskar Høgberg Simensen, Ola Karlstad, Kristoffer Knutsen Wickstrøm, Christina Runkel, Ali Ramezani-Kebrya",
+          "institutions": "University of Oslo, Integreat (Norwegian Centre for AI)",
+          "abstract": "梯度压缩是降低大规模数据并行训练通信量的关键。层自适应压缩通常优于统一压缩，但一般用梯度空间距离作为误差度量且测量日程固定。本文提出 Generalized Gradient Compression（GenComp），沿三个轴推广层自适应压缩：误差在哪个空间测量（梯度本身，或通过模拟梯度更新与前向得到的隐激活）；采用什么误差度量；多久测量一次。作者表明，基于梯度与基于激活的误差测量，配合针对信息损失的误差度量与不同测量频率，会诱导出不同的层间压缩动力学，从而同时改善任务性能与压缩比。在稀疏化、量化、低秩三类压缩方法、多种模型架构上，GenComp 在保持相近性能的同时取得显著高于近期层自适应方案的压缩比，进而降低更大模型的端到端训练时间。代码已开源。",
+          "contributions": [
+            "从测量空间、误差度量、测量频率三个轴统一并推广层自适应梯度压缩",
+            "揭示三者如何诱导不同的层间压缩动力学",
+            "跨稀疏化、量化、低秩三类方法及多种架构验证更高压缩比与训练时间收益"
+          ],
+          "conclusions": [
+            "层自适应压缩的收益不只来自按层分配重要度，误差如何度量与多久测一次同样是设计维度",
+            "激活空间误差测量可同时换取更高压缩比与相当的任务性能"
+          ],
+          "experiments": [
+            "摘要未给具体倍率：在稀疏化、量化、低秩三类方法上压缩比显著高于近期层自适应基线且性能相当",
+            "模型规模增大时端到端训练时间下降更明显（通信占比提升）"
+          ],
+          "significance": "把「怎么度量压缩误差」本身当作可设计维度，给出更一般的层自适应压缩框架。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40589",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40589.pdf",
+          "index": 5,
+          "takeaway": "把压缩误差改在激活空间测、换误差度量、调测量频率，比只看梯度距离能换来更高压缩比。",
+          "keyExperiment": "三类压缩方法上压缩比显著高于近期层自适应方案而性能相当，大模型端到端训练更快。"
+        },
+        {
+          "title": "LiveDraft: Speculative Revision for Streaming Vision-Language Inference",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-25",
+          "authors": "Pengan Chen, Kaisheng Zheng, Liang Hong, Lixia Yi, Jiayi Li, Ziqian Lin, Xinyuan Liu, Jiyue Jiang, Yu Li, Zhanqiu Zhang, Yiwen Guo",
+          "institutions": "The Chinese University of Hong Kong, Fudan University, Carnegie Mellon University, LIGHTSPEED",
+          "abstract": "视觉语言模型被广泛部署在连续视觉流上，用于实时视频解说、主动辅助与动态界面和游戏中的实时控制。现有流式 VLM 顺序感知、一次写好：触发-解码循环每次更新都从头解码，每步一遍完整串行解码，且过早或冗余输出会累积。本文提出 LiveDraft，一种免训练的推理框架，把流式视觉语言推理改写为「验证-修订」的投机回环：当前输出作为可修订的实时草稿保留，每来一个新观测就在一次并行前向中验证草稿，只有新证据推翻它时才重新生成。token 级验证可检出局部被推翻处；自投机重生成复用仍有效的前缀作为提议并行接受；一致性门控修订选择原地改写或提交。三个 VLM 骨干在流式视频解说上相对 SOTA 流式基线在相同事件覆盖下加速 2.7-4.4x，五项质量指标均更好；GUI agent 每任务推理时间降低 48-56%，实时游戏 agent 帧率提高 1.86x。代码已开源。",
+          "contributions": [
+            "把流式 VLM 推理重构为 verify-then-revise 的投机修订范式",
+            "token 级验证、自投机重生成与一致性门控修订三项组件，全程免训练",
+            "在视频解说与交互式 agent 上同时提速与提质"
+          ],
+          "conclusions": [
+            "「写一次」的流式解码并非必需：把输出当作可修订草稿可同时减少重复解码与累积错误",
+            "同一套投机修订机制可直接下谈到 GUI 与游戏 agent 的实时控制回路"
+          ],
+          "experiments": [
+            "3 个 VLM 骨干流式视频解说 2.7-4.4x 加速，准确率/完整性/流畅性/简洁性/一致性五项均提升",
+            "GUI agent 每任务推理时间降低 48-56%；实时游戏 agent 交互帧率提高 1.86x 且成功率更高"
+          ],
+          "significance": "给实时多模态 agent 的解码延迟提供了免训练、可直接套用的系统级解法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40183",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40183.pdf",
+          "index": 6,
+          "takeaway": "流式 VLM 用「草稿-验证-修订」替代触发后全量解码，匹配覆盖下加速 2.7-4.4x。",
+          "keyExperiment": "3 个 VLM 骨干 2.7-4.4x 加速且五项质量指标全面提升；GUI agent 推理时间 -48-56%。"
+        },
+        {
+          "title": "DuplexOne: Real-Time Tool and Computer Use with a Single Full-Duplex Policy",
+          "score": 4.4,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-25",
+          "authors": "Yuxiao Cheng, Xinxin Song, Zhao Yang, Kaidi Yang, Shiyu Zhang, Jingduo Pan, Yinan Shi, Yawei Jueluo",
+          "institutions": "Cybopal Lab Research Team",
+          "abstract": "全双工语音模型能边听边说并处理打断，但无法调用工具或操控实时桌面 GUI；工具与 GUI agent 假设回合制提示，级联管线难以处理暂停时机与中途改向。本文提出 DuplexOne：9.5B 全双工多模态模型，把连续语音、实时屏幕、工具调用与 GUI 控制统一到一条时间线。训练分三阶段：推理增强的 agentic SFT 建立工具调用与电脑使用；全双工 SFT 学习实时轮次与打断；真实 Ubuntu 桌面上的闭环在线 RL 优化多步执行与实时决策。Full-Duplex-Bench v3 上 55% Pass@1、94.8% Tool F1 超所有已发布开源基线，v1.5 重叠判别 82.00% 列第一。作者构建 834 回合双语基准 DuplexCUA-Ubuntu：总体成功率 56.1%、全双工交互内 96.7% 保留率，延迟比 12B-19B 级联基线低 2.3-3.9x。",
+          "contributions": [
+            "DuplexOne：9.5B 单策略实时全双工模型，统一语音、屏幕、工具调用与 GUI 控制",
+            "三阶段训练配方：agentic SFT、全双工 SFT、真实 Ubuntu 桌面上的闭环在线 RL",
+            "DuplexCUA-Ubuntu 基准：834 回合双语实时桌面任务，含犹豫、中途打断与背景语音"
+          ],
+          "conclusions": [
+            "手工级联难以守住的实时打断与中途改向，可由单个全双工策略端到端学得",
+            "在线 RL 在真实桌面上能稳定多步执行，但相对 SFT 的基准分并未明显提高"
+          ],
+          "experiments": [
+            "Full-Duplex-Bench v3：55% Pass@1、94.8% Tool F1，开源模型第一（SFT 版 56%/96.0%）",
+            "Full-Duplex-Bench v1.5 重叠判别 82.00% 开源第一，超过 GPT-Live-1 与 Gemini 4 Live",
+            "DuplexCUA-Ubuntu：56.1% 总体成功率、全双工交互内 96.7% 保留率，延迟比 12B-19B 基线低 2.3-3.9x"
+          ],
+          "significance": "首个把实时语音交互与工具/电脑使用 agent 合并为单一全双工策略并配齐基准的尝试。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40869",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40869.pdf",
+          "index": 7,
+          "takeaway": "一个 9.5B 全双工策略可在真实 Ubuntu 桌面上边听边说边操作，打断场景保持 96.7% 性能。",
+          "keyExperiment": "DuplexCUA-Ubuntu 成功率 56.1%、全双工保留率 96.7%，延迟比级联基线低 2.3-3.9x。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "GLUQuant: Leveraging Expert Activation Geometry for 2-Bit Diffusion MoEs",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-25",
+          "authors": "Honjar Xing",
+          "institutions": "MIT",
+          "abstract": "最大的开源扩散语言模型是 MoE：专家张量占 DiffusionGemma-26B-A4B 文本参数的 90.4%、50.5GB 权重中的 45.7GB。按去噪一步的位置做 roofline，可量化宽度有下界：该模型为 2.07 bit，比自回归解码高 26 倍，故扩散 MoE 需要好的 2-bit 量化器。主要发现是这两 bit 不应均匀分配：GLU 专家中 gate_up 读全层共享子空间，down_proj 读每个专家私有、重叠度与随机子空间无异的子空间；该分裂由 GLU 而非 router 引起，自回归 MoE 同样存在。作者提出 GLUQuant：按几何为每个矩阵选基，残差用无侧信息的 E8 嵌套格编码。2.02 bit 免微调把专家压缩 7.91x，专家路径比 bf16 快 1.76x；8 个任务全面胜 2-bit GPTQ 与专家级混合精度，GSM8K 距稠密仅 0.9%。",
+          "contributions": [
+            "发现 GLU 专家两个矩阵的激活几何相反：gate_up 落在层共享子空间，down_proj 落在专家私有子空间",
+            "提出 GLUQuant：按几何为每个矩阵选基，残差用无侧信息的 E8 嵌套格编码",
+            "2.02 bit 免微调压缩 7.91x，专家路径 1.76x 快于 bf16 且精度逼近稠密"
+          ],
+          "conclusions": [
+            "扩散 MoE 的比特预算应按矩阵激活几何非均匀分配（私有方向需 3 倍比特）",
+            "不携带校准状态的格量化格式对校准语料替换远比 GPTQ 稳健"
+          ],
+          "experiments": [
+            "2.02 bit 专家压缩 7.91x，模型 50.5GB 降至 10.6GB，专家路径比 bf16 快 1.76x",
+            "8 个任务全面胜 2-bit GPTQ 与专家级混合精度，6 个任务胜免蒸馏 QuIP# 且比特更少",
+            "GSM8K 距稠密仅 0.9%；换校准语料漂移 0.15 点而 GPTQ 漂移 11.15"
+          ],
+          "significance": "为扩散 MoE 的极致低比特压缩给出有数学依据的比特分配原则。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40315",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40315.pdf",
+          "index": 8,
+          "takeaway": "GLU 专家两个矩阵激活几何相反（共享 vs 私有），据此按 3:1 分配比特，2 bit 压 7.9x。",
+          "keyExperiment": "2.02 bit 免微调：专家压缩 7.91x、模型降到 10.6GB、专家路径 1.76x 提速。"
+        },
+        {
+          "title": "Astra-Attn: Adaptive Sparsity Through Routing and Allocation for Video Diffusion Transformers",
+          "score": 4.0,
+          "channel": "Architecture",
+          "category": "cs.CV",
+          "date": "2026-12-25",
+          "authors": "Wenqi Zeng, Haotian Ma, YuAng Chen",
+          "institutions": "The Hong Kong University of Science and Technology, The Chinese University of Hong Kong (Shenzhen), The Chinese University of Hong Kong",
+          "abstract": "稀疏注意力通过精确计算选定块、近似其余块来加速视频扩散，但相同比例的精确块在不同 head、不同请求下误差差别很大。本文提出 Astra-Attn，一种免训练方法：利用最后一次稠密预热步估计每个 head 的投影误差如何随精确块配额变化，据此分配预算，并在每个 query 行内按汇聚注意力质量与沿 query 方向的 key 变异对块排序。分配在当次请求上现场拟合，不需要离线 head 表。在约 85% 的参考稀疏度下，Astra-Attn 在 Wan2.1-14B、HunyuanVideo-13B 与 LTX-2.3-22B 上把相对稠密输出的 PSNR 比 Sol-Attn 提高 0.30-2.48 dB，同时取得最低 LPIPS；保真度提升还允许在部分工作点用更高稀疏度，降低延迟而仍更接近稠密参考。代码已开源。",
+          "contributions": [
+            "用最后一次稠密预热步在线拟合每个 head 的误差-预算曲线，并在请求内现场分配稀疏预算",
+            "query 行内块排序同时考虑汇聚注意力质量与 key 沿 query 方向的变异",
+            "无需离线 head 表，跨三个主流视频 DiT 在 ~85% 稀疏下把 PSNR 提高 0.30-2.48 dB"
+          ],
+          "conclusions": [
+            "稀疏注意力的瓶颈在预算分配而非块打分：per-head、per-请求的自适应分配几乎零成本地换来显著保真度",
+            "同样的保真度预算下可以推到更高稀疏度，从而真正兑现延迟收益"
+          ],
+          "experiments": [
+            "Wan2.1-14B、HunyuanVideo-13B、LTX-2.3-22B 上，~85% 稀疏时 PSNR 比 Sol-Attn 高 0.30-2.48 dB",
+            "在这些工作点上取得最低 LPIPS，并可在部分工作点用更高稀疏度换延迟"
+          ],
+          "significance": "免训练、即插即用的视频扩散稀疏注意力改进，直接提升保真度-延迟前沿。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40216",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40216.pdf",
+          "index": 9,
+          "takeaway": "用稠密预热步现场拟合每头误差曲线来分配稀疏预算，视频 DiT 保真度提高 0.3-2.48 dB。",
+          "keyExperiment": "三个视频 DiT 上 ~85% 稀疏时 PSNR 相对 Sol-Attn +0.30-2.48 dB 且 LPIPS 最低。"
+        },
+        {
+          "title": "SURCO: Survivor Compensation for Recurrent State Pruning of State Space Models",
+          "score": 3.9,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-25",
+          "authors": "Apurba Prasad Padhy, Fernando Camacho, Saibal Mukhopadhyay",
+          "institutions": "Georgia Institute of Technology, Laboratory for Physical Sciences",
+          "abstract": "状态空间语言模型用固定大小的循环状态替代不断增长的 KV 缓存，但该状态在规模下仍是可观的推理成本。近期状态剪枝工作表明循环状态维度可大幅削减而保留可用质量，是降低推理成本的直接杠杆。本文研究一个正交问题：给定剪枝掩码与状态预算后，能否重优化存活状态以提升精度？作者提出 SURCO 免训练框架，在状态剪枝之上加入存活者补偿与逐层状态分配：利用 Mamba-3 输出的精确可加分解，从实际状态响应构造输出空间 Gram 矩阵，按条件必要性对剪枝单元排序；在掩码确定后解闭式最小二乘问题重加权存活 readout 以重建稠密层响应，增益折进现有 readout 参数，解码零额外操作。在 Mamba-3 SISO/MIMO 上移除 50% 状态时比先前剪枝方法提升 2-6% 准确率；物化缩减状态后 SISO-443M 带来 batch-256 吞吐 1.72x、峰值内存降低 38%。",
+          "contributions": [
+            "提出剪枝后「存活者补偿」：掩码固定后用闭式最小二乘重加权存活 readout",
+            "结合逐层状态分配与按条件必要性的剪枝单元排序",
+            "免训练、解码零额外操作，50% 状态移除下准确率 +2-6% 且吞吐 1.72x"
+          ],
+          "conclusions": [
+            "状态剪枝的精度损失有相当部分可由输出空间重建补偿，剪枝+补偿优于单纯剪枝",
+            "补偿增益可折进既有 readout 参数，因此不牺牲状态剪枝带来的系统收益"
+          ],
+          "experiments": [
+            "Mamba-3 SISO/MIMO 移除 50% 状态：比先前剪枝方法准确率高 2-6%",
+            "Mamba-3 SISO-443M 物化缩减状态后 batch-256 吞吐 1.72x、峰值内存 -38%"
+          ],
+          "significance": "把 SSM 的状态剪枝从「牺牲精度换系统收益」变成带补偿的可调成本-质量杠杆。",
+          "arxivUrl": "https://arxiv.org/abs/2612.40980",
+          "pdfUrl": "https://arxiv.org/pdf/2612.40980.pdf",
+          "index": 10,
+          "takeaway": "剪枝后解一次最小二乘重加权存活状态，50% 状态移除反而涨 2-6% 准确率。",
+          "keyExperiment": "Mamba-3 SISO-443M 移除 50% 状态：准确率 +2-6%，batch-256 吞吐 1.72x，峰值内存 -38%。"
+        }
+      ]
+    }
+  ]
+}
