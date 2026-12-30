@@ -1,0 +1,344 @@
+{
+  "date": "2026-12-30",
+  "title": "2026-12-30 论文精选",
+  "lede": "今日主线是「KV 的摆放与通信的隐藏」：交接阶段的显存编排、2-bit KV 压缩与跨机 KV 内存池，配合把专家复制藏进通信气泡、单卡多 rank 的 NCCL 与 prefill 路由的排队账。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 986
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Who Moved My Decode Memory? Recovering Lost KV Cache in Disaggregated LLM Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Qize Yang, Siran Liu, Donghua Jiang, Chuwen Zhang, Theo Tang, Guancheng Du, Wei Liu, Kai Liu, Jianchen Zhu, Yang Hu, Shouyi Yin",
+          "institutions": "清华大学, 腾讯",
+          "abstract": "在 prefill-decode 分离式服务中，decode 侧 KV 显存直接限制解码批量与吞吐。作者指出交接阶段存在两类非解码的显存损耗：分配前，FIFO 准入在队头请求超出可用显存时挡住后续请求；分配后，提前预留的 decode 块在传输期间被占住却不产生 token。论文提出 MemStretch，用三个协同决策回收容量：ReadyFirst 做就绪感知回填，优先放行可解码请求、避免反复越序；FlexPush 按 prefill 进度推迟分配；RailGather 在非对称并行下把 KV 流量摊到 decode 侧多网卡，用有界中继缓冲区把 RDMA 传输与 NVLink gather 重叠。在 vLLM 的四个模型 trace 上，相对 vLLM-Push 平均减少 69% 解码 KV 浪费，吞吐 +29.2%，TTFT -30.8%。",
+          "contributions": [
+            "把 prefill 到 decode 交接阶段的显存浪费拆成“分配前”与“分配后”两类，并指出二者都源自交接决策而非模型本身。",
+            "MemStretch 的三个机制分别对应准入（ReadyFirst）、分配时机（FlexPush）与异构 KV 传输（RailGather），都可落在未改模型的前提下。",
+            "在 vLLM 中实现并给出生产与公开 trace 的四模型评测，说明回收的显存能直接换算成吞吐与首 token 时延。"
+          ],
+          "conclusions": [
+            "decode 侧 KV 显存利用率是可被系统层回收的，不需要靠压缩或减少缓存来换容量。",
+            "在非对称并行下，KV 的瓶颈常常在网卡与传输编排上，把流量拆到多网卡并重叠 gather 能省下可观时间。"
+          ],
+          "experiments": [
+            "相对 vLLM-Push 平均减少 69% 的解码 KV 容量浪费。",
+            "平均请求吞吐提升 29.2%，平均 TTFT 降低 30.8%。",
+            "在四个模型的生产与公开 trace 上验证，覆盖 agentic 与常规负载。"
+          ],
+          "significance": "把“KV 空间不够”从容量问题转成编排问题：交接阶段少占、早放、拆路，容量自然回来。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41918",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41918.pdf",
+          "takeaway": "交接阶段少占显存就能换吞吐：MemStretch 回收 69% 解码 KV 浪费，吞吐 +29.2%。",
+          "keyExperiment": "相对 vLLM-Push，解码 KV 容量浪费平均减少 69%，吞吐 +29.2%，TTFT -30.8%",
+          "index": 1
+        },
+        {
+          "title": "Batch-Invariant LLM Serving by Fixing the Reduction Order in GPU Kernels",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-25",
+          "authors": "Seongyeon Park, Sebastian Burckhardt, Tyler Sorensen, Jinho Lee, Abhinav Jangda",
+          "institutions": "首尔国立大学, Microsoft Research",
+          "abstract": "LLM 推理服务会按 batch 大小自适应调整 GPU kernel，这类选择会改变浮点归约顺序，导致相同 prompt 在不同 batch size 或位置产出不同结果。论文提出 Goyo：离线阶段用较小 batch 选出最大归约切分数，运行时所有更大 batch 的 kernel 都沿用该切分数，从而固定归约顺序；并为 GeMM、Attention、AllReduce 三个占端到端大头的操作提供 batch-invariant kernel。在 NVIDIA H200 与 Qwen3 上，Goyo 对所有评测 batch size 都产出逐比特一致的 token 输出，同时保留至少 89% 的 vLLM 吞吐；在 fp8 强化学习后训练场景中，训练与 rollout 不再数值失配，质量与 bf16 相当且训练快 3%。",
+          "contributions": [
+            "把 batch 方差归因到 GPU kernel 的归约顺序，而非模型或采样，给出了可实现的确定性路径。",
+            "提出以“最大归约切分数”统一所有 batch 的 kernel 设计，覆盖 GeMM、Attention、AllReduce 三大开销主体。",
+            "给出 H200 + Qwen3 的逐比特一致性验证，并把它接到 fp8 RL 后训练里消除训练与 rollout 的偏差。"
+          ],
+          "conclusions": [
+            "batch 不变性可以与高性能共存：只要归约顺序固定，吞吐损失可以压到一成左右。",
+            "在 RL 后训练中，训练与推理的数值不一致是可以被系统性消除的工程问题。"
+          ],
+          "experiments": [
+            "所有评测 batch size 下 token 输出逐比特一致，同时保留至少 89% 的 vLLM 吞吐。",
+            "在 H200 + Qwen3 上评测，覆盖 GeMM、Attention、AllReduce 三类 kernel。",
+            "fp8 RL 后训练中训练与 rollout 无失配，质量接近 bf16 且训练快 3%。"
+          ],
+          "significance": "把“同输入不同输出”从浮点宿命变成可控的 kernel 设计约束，kv 复用与 RL 校验都受益。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41668",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41668.pdf",
+          "takeaway": "固定归约顺序即可换取 batch 不变性，代价仅为约 11% 吞吐。",
+          "keyExperiment": "全 batch size 逐比特一致 + 保留 ≥89% vLLM 吞吐；fp8 RL 场景训练快 3%。",
+          "index": 2
+        },
+        {
+          "title": "Thrashing in the KV Cache: Load Control for Multi-Agent LLM Serving",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-28",
+          "authors": "Reza Sajjadinasab, Xiteng Yao, Martin Herbordt",
+          "institutions": "波士顿大学",
+          "abstract": "一年内 agentic 流量已从少数变成 LLM 平台服务 token 的主体：一个用户请求被客户端拆成 planner、并行 worker 与最终汇总等多个调用，KV 存在 GPU 显存里。KV 耗尽时 vLLM 抢占运行中的调用释放其 KV，之后必须重算被丢弃的缓存，拖慢最终调用。已有工作或按优先级重排调用、或限制并发 agent 数，却未比较两者在多 agent 任务下的效果。论文的关键观察是在 KV 压力下“任务在哪里等待”很关键：在飞任务占着 KV 且最终调用还要更多，等在客户端的任务不占。作者在未改动的 vLLM 上比较四个旋钮，提出 Cardea：按 KV 容量与每个任务的 KV 足迹上限在飞任务数。2 GiB KV、突发到达下，相对 FCFS 满足全部时延目标的任务比例平均提升 20.5 个百分点，抢占减少 97%，任务在引擎内时间最多减少 39%。",
+          "contributions": [
+            "指出多 agent 任务的最终调用要等全部 worker，因此单调用级优先级无法解决 KV 抖动的根因。",
+            "提出“KV 足迹感知”的准入——Cardea 按容量与每个任务的 KV 需求上限在飞任务数，把等待推到不占 KV 的客户端。",
+            "在未改 vLLM 的前提下系统比较四个旋钮（含优先级与准入），给出可落地的对比结论与代码承诺。"
+          ],
+          "conclusions": [
+            "KV 抖动是准入问题而非调度问题：限制在飞任务数比调整单调用优先级更有效。",
+            "把等待挪到客户端是零成本的容量管理手段，不需要改引擎。"
+          ],
+          "experiments": [
+            "满足全部时延目标的任务比例平均提升 20.5 个百分点（8 个工作负载种子，2 GiB KV）。",
+            "vLLM 抢占次数减少 97%，任务在 vLLM 内时间最多减少 39%。",
+            "在未修改的 vLLM 上用四个旋钮做对照实验，验证准入优于优先级重排。"
+          ],
+          "significance": "给多 agent 服务的 KV 抖动问题一个极轻的解法：不改引擎，只改准入。",
+          "arxivUrl": "https://arxiv.org/abs/2612.45137",
+          "pdfUrl": "https://arxiv.org/pdf/2612.45137.pdf",
+          "takeaway": "多 agent 场景下卡住的是 KV 足迹：限额准入就能把 97% 的抢占消掉。",
+          "keyExperiment": "抢占减少 97%，满足时延目标的任务比例 +20.5 个百分点，任务在引擎内时间最多 -39%。",
+          "index": 3
+        },
+        {
+          "title": "Minimizing Queueing Externality for Prefill Routing in Disaggregated LLM Serving",
+          "score": 4.0,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Zhenzheng Li, Lianchen Jia, Shaoyuan Huang, Jiazuo Yu, Lian Liu, Yudian Zhang, Peng Du, Wen Hu",
+          "institutions": "京东, 大连理工大学, 北京大学",
+          "abstract": "在分离式 LLM 服务中，prefill 路由为每个请求选择 prefill 实例，需在前缀缓存亲和性与负载均衡间权衡以最小化 TTFT。现有策略 TTFT 偏高，主因是排队时间：每个请求既是排队延迟的受害者也是加害者——被路由后它排在先前决策留下的积压后面，未缓存的 token 又放大积压拖慢后来者，形成“排队外部性”。现有策略只把请求当受害者。论文提出 QuadDrift，无参路由策略：把请求视作加害者、最小化其建模的排队外部性，选择积压平方和增量最小的实例，无需预测未来到达；并证明给定缓存状态下它是吞吐最优的。GPU 测试床上相对各负载最佳设置的基线，P90 TTFT 最多降低 92.6%，可承载 1.23 倍负载或满足 2.9 倍更紧 SLO；数百 GPU 生产环境里 P50/P90/P99 TTFT 分别降低 28%/49%/42%。",
+          "contributions": [
+            "把路由延迟的成因从“负载不均”重述为“排队外部性”，用积压平方和的增量刻画一个请求给后来者带来的额外等待。",
+            "给出无参、无需预测未来到达的 QuadDrift 规则，并证明其在给定缓存状态下吞吐最优。",
+            "在 GPU 测试床与数百 GPU 生产环境同时验证，覆盖 P50/P90/P99 全分位。"
+          ],
+          "conclusions": [
+            "prefill 路由的核心目标应是抑制积压增长的平方项，而不是简单地挑最空或最热的实例。",
+            "无参规则在生产规模上可复现，说明该目标函数足够稳健，不需要按负载调参。"
+          ],
+          "experiments": [
+            "P90 TTFT 最多降低 92.6%（GPU 测试床，相对各工作负载最佳基线设置）。",
+            "可服务 1.23 倍负载，或满足 2.9 倍更紧的 SLO。",
+            "数百 GPU 生产环境：P50/P90/P99 TTFT 分别降低 28%/49%/42%。"
+          ],
+          "significance": "把排队论的外部性写进路由目标，得到一个不用调参、却能上生产的路由器。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41966",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41966.pdf",
+          "takeaway": "路由要算的是“我给后来者添了多少积压”，平方和最小者胜。",
+          "keyExperiment": "P90 TTFT 最多 -92.6%；生产环境 P50/P90/P99 分别 -28%/-49%/-42%。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "PanoSpec: Draft-as-Prior for Communication-Efficient Speculative Decoding with KV Cache Offloading",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-26",
+          "authors": "Hengrui Lu, Xiang Li, Wenjie Li, Kai Fan",
+          "institutions": "西安电子科技大学, 河北师范大学",
+          "abstract": "长上下文推理中，自投机解码可以减少 GPU 读回被 offload 的 KV cache 的次数，但每次验证仍可能要从主机传输全部历史。本文指出：用来起草的量化 KV 本身也能减少每轮传输的字节数。PanoSpec 用短码区分每个量化区间内的 BF16 取值，GPU 从区间推断码宽并并行完成逐比特精确恢复；传输变小后验证更快，即使起草预测完全不变也能提高解码吞吐。给定 GPU 显存预算与指定的 draft 数值，作者推导出每个 block 为保证逐比特恢复所需的最小固定补充比特数，也就是“无损条件编码”的码率下界。在两个模型上，PanoSpec 相对每个模型评测到的最快稀疏或量化起草基线，把单 GPU 解码吞吐提升 37.5% 到 55.9%，并给出跨模型族与更长历史的扩展结果。",
+          "contributions": [
+            "观察到 draft 阶段的量化 KV 不只是预测器，也是验证阶段的先验（prior），可用于压缩主机到 GPU 的传输。",
+            "提出“无损条件编码”：用短码标注量化区间内的 BF16 偏移，GPU 并行推断码宽实现逐比特恢复。",
+            "推导给定显存预算与 draft 值时每 block 所需最小补充比特数，把通信开销压到可证明的下界附近。"
+          ],
+          "conclusions": [
+            "投机解码的瓶颈可以不在 GPU 算力而在链路字节数，draft 信息本身能当作压缩先验。",
+            "把“预测收益”和“通信收益”分开度量后，即便预测不变也能拿到吞吐提升。"
+          ],
+          "experiments": [
+            "单 GPU 解码吞吐相对最快稀疏/量化起草基线提升 37.5%–55.9%（两个模型）。",
+            "量化区间内的短码 + 并行恢复，验证阶段实现逐比特无损还原。",
+            "推导出每 block 最小补充比特数的解析下界，并验证更长历史与第三个模型族的收益。"
+          ],
+          "significance": "把投机解码的优化目标从“猜得更准”扩展到“传得更少”，两条路都能涨吞吐。",
+          "arxivUrl": "https://arxiv.org/abs/2612.42594",
+          "pdfUrl": "https://arxiv.org/pdf/2612.42594.pdf",
+          "takeaway": "draft 的量化 KV 就是压缩先验：少传的字节直接变成吞吐。",
+          "keyExperiment": "单 GPU 解码吞吐相对最强起草基线高 37.5%–55.9%。",
+          "index": 5
+        },
+        {
+          "title": "KV-Kashin: Codebook-Free Two-Bit KV-Cache Compression",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-28",
+          "authors": "Talgat Daulbaev, Ivan Oseledets",
+          "institutions": "Applied AI Institute, 莫斯科国立大学, Ligand Pro",
+          "abstract": "现有 2-bit KV key 量化器要么在白噪声假设下选旋转矩阵、在难检索任务上急剧退化，要么依赖向量量化码本、decode 时引入查表。论文提出 KV-Kashin：decode 无需查表，把每个 key 表示为固定随机 DCT 基下的两个 sign 向量加打包标量增益（head 维 128 时 2.125 bit/元素），并结合 query 加权的 sign 精化编码器与按实测注意力加权误差拟合的闭式 per-head 变换更新。单张 H200 的 SGLang 服务中，KV 容量相对 BF16 扩展 6.9 倍，端到端吞吐最高 1.3 倍，decode 加速 1.35 倍（最高 2.26 倍），比 NOVA-KV 快约 1.5 倍；32K RULER-13 领先各变换基线 7 个百分点以上，与码本式 NOVA-KV 持平（90.8% 对 90.1%）。",
+          "contributions": [
+            "去掉码本：用两个 sign 向量 + 打包增益在随机 DCT 基下表示 key，decode 时无需查表，2.125 bit/元素。",
+            "提出 query 加权的 sign 精化编码器与闭式 per-head 变换更新，后者直接拟合量化器的注意力加权误差。",
+            "在 SGLang 中实现打包两级 KV 池与五阶段快速编码器，把算法变成可服务的实现。"
+          ],
+          "conclusions": [
+            "2-bit 量化不必在精度与查表开销之间二选一：基变换 + sign 精化能同时省掉码本和损失。",
+            "按注意力加权误差校准变换，比按白噪声假设固定旋转在长上下文检索上更稳。"
+          ],
+          "experiments": [
+            "单 H200 上 KV 容量相对 BF16 扩展 6.9 倍，端到端吞吐最高 1.3 倍。",
+            "冷启动最大 batch 稳态 decode 加速 1.35 倍（最高 2.26 倍），比 NOVA-KV 快约 1.5 倍。",
+            "32K RULER-13 领先所有变换基线 7 个百分点以上，32K WikiText-2 困惑度为 2-bit 方法最低。"
+          ],
+          "significance": "在 2-bit 这个极端码率上证明“不要码本也能赢”，给 KV 压缩提供了一个可服务的新基线。",
+          "arxivUrl": "https://arxiv.org/abs/2612.44913",
+          "pdfUrl": "https://arxiv.org/pdf/2612.44913.pdf",
+          "takeaway": "无码本的 DCT-sign 表示让 2-bit KV 既省显存又不加 decode 开销。",
+          "keyExperiment": "KV 容量 6.9 倍、稳态 decode 最高 2.26 倍、RULER-13 与码本方法持平（90.8% vs 90.1%）。",
+          "index": 6
+        },
+        {
+          "title": "Tarot: Optimizing RL Post-Training with Predictive Filter and Group-Utility-Aware Scheduler",
+          "score": 3.9,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-25",
+          "authors": "Gangmuk Lim, Aneesh Durg, Brighten Godfrey, Christopher J. Rossbach, Aashaka Shah, Roshan Dathathri",
+          "institutions": "伊利诺伊大学厄巴纳-香槟分校, 德克萨斯大学奥斯汀分校, Microsoft Research",
+          "abstract": "LLM 常用强化学习做后训练。分组式 RL 中 rollout 为每个 prompt 生成多条轨迹组成一组，训练时从组内轨迹的奖励差异学习。现有系统着力缩短单条轨迹或整组完成时间，但全部成功或全部失败的组对训练毫无信息，生成代价却与其它组一样。论文提出 Tarot，作为 rollout 系统插件减少浪费、提高后训练 goodput：用一组最初几条轨迹预测该组对训练器是否有用，丢弃不太可能有用的组；预测器是 rollout 期间在线学习的简单决策树，可同时自适应当前模型与数据集；再按到达顺序与预测有用性给组排优先级，轨迹继承组优先级调度。在最多 16 张 H100、四个工作负载上，相对 SOTA 对同样训练步数平均缩短端到端时间 1.21 倍且保持精度；Qwen3-8B 在 8 张 H100 上用 Terminal-Bench 达同精度快 1.52 倍。",
+          "contributions": [
+            "把后训练 goodput 的浪费定位到“无信息组”（全对/全错）的完整 rollout 成本，而非单条轨迹速度。",
+            "提出在线学习的决策树预测器：只用每组最初几条轨迹就判断该组是否值得继续，随模型与数据漂移自动更新。",
+            "设计组有用性感知的调度：组按到达顺序与预测价值排优先级，轨迹继承组优先级，插件形式接入现有 rollout 系统。"
+          ],
+          "conclusions": [
+            "分组式 RL 的加速点可以从“生成更快”转向“少生成无用的组”，后者不损失精度。",
+            "在线学习让预测器能跟随训练过程中任务难度与分布的漂移，不需要预先标定。"
+          ],
+          "experiments": [
+            "最多 16 张 H100、四个工作负载：相对 SOTA 同样训练步数平均快 1.21 倍，精度保持。",
+            "Qwen3-8B + Terminal-Bench（8 张 H100）达到相同精度快 1.52 倍。",
+            "预测器可在 rollout 期间在线学习，适应训练过程中的负载漂移。"
+          ],
+          "significance": "在 RL 后训练里引入“先探后算”的过滤与调度，把算力从无效组里抢回来。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41639",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41639.pdf",
+          "takeaway": "先看每组头几条轨迹再决定要不要算完，是 RL 后训练最直接的省算力方式。",
+          "keyExperiment": "端到端后训练平均快 1.21 倍，Terminal-Bench 上达到同精度快 1.52 倍。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "SMCCL: Multi-Rank NCCL on a Single GPU",
+          "score": 4.3,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-27",
+          "authors": "Subrata Goswami",
+          "institutions": "独立研究者",
+          "abstract": "分布式 GPU 代码常依赖 NCCL 这类通信库，但测试需要多张 GPU，现有替代品各让出一部分行为（CPU 后端改数值、假进程组、网络模拟器）。论文提出 SMCCL，单张 GPU 上原样运行 NCCL 的算法、原语与协议：每个 rank 分到一组 SM，host 侧 shim 替换初始化、拓扑、传输与启动，rank 间的 connector 就是 GPU 全局内存里的缓冲区，支持 cooperative kernel、green context 与 CUDA MPS 三模式。device 代码与 NCCL 相同，归约顺序也一致。用 1142 个集合通信用例、12 种数据类型、5 种算子验证：单张 B200（8 通道）总线带宽与两张 B200 的 NCCL 相差几个百分点，8 字节 all-reduce 7.8 微秒（NCCL 13.2）；案例在单 GPU 上训练 16 rank GPT。",
+          "contributions": [
+            "把 rank 映射到 SM 集合、把 connector 放进全局内存，让 NCCL 的 device 代码一字不改地在单卡上跑。",
+            "host shim 替换初始化、拓扑、传输与启动，并支持三种 rank 驻留模式与 ncclCommSplit、group 调用。",
+            "用 1142 个集合通信用例、12 种数据类型、5 种归约算子做保真验证，并给出单卡训练 GPT 的完整案例。"
+          ],
+          "conclusions": [
+            "通信库的正确性测试可以脱离多机多卡：只要数值顺序与协议路径一致，单卡就能复现语义。",
+            "SM 分区与全局内存 connector 足以在单卡上模拟 NVLink 级别的集合通信带宽。"
+          ],
+          "experiments": [
+            "单 B200（8 通道）的总线带宽与两张 B200 上的 NCCL 相差几个百分点。",
+            "每 rank 一进程时 8 字节 all-reduce 为 7.8 微秒，NCCL 为 13.2 微秒。",
+            "1142 个集合通信用例、12 种数据类型、5 种归约算子全部验证通过；单 GPU 上 16 rank、2 节点 GPT 训练 fp32 步与真实一致。"
+          ],
+          "significance": "给 NCCL 生态一个可负担的测试基础设施：单卡即可复现通信语义，CI 里也能跑分布式通信测试。",
+          "arxivUrl": "https://arxiv.org/abs/2612.43155",
+          "pdfUrl": "https://arxiv.org/pdf/2612.43155.pdf",
+          "takeaway": "把 NCCL 的 rank 塞进 SM 集合、connector 放进显存，单卡就能原样跑通信库。",
+          "keyExperiment": "单 B200 带宽接近双 B200 NCCL，8 字节 all-reduce 7.8µs（NCCL 13.2µs）。",
+          "index": 8
+        },
+        {
+          "title": "Obscura: Reshaping MoE Computation with Hidden Communication",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-28",
+          "authors": "Heng Xu, Yue Wang, Zhiwei Yu, Zhicheng Xu, Ying Zhou, Jialong Li",
+          "institutions": "深圳理工大学, 华南理工大学, 中山大学, 清华大学",
+          "abstract": "MoE 系统日益优化 token 通信与运行时专家再均衡，但跨服务器的残余负载不均仍会把服务器级计算尾巴留在关键路径上。作者观察到这个计算尾巴常常暴露出流水线 MoE 执行中的通信气泡，从而有机会用“隐藏通信”做跨服务器专家复制而不延长关键路径。论文提出 Obscura，一个反馈驱动的运行时：从执行反馈中推导通信预算，用预算在服务器间再均衡专家计算，并让新增通信始终藏在计算之后。在 64 张 H20 上用生产规模 MoE 负载实现并评测：64 路专家并行下，相对 MoonEP 把算法带宽提升最多 19.6%，完整 prefill 的 TTFT 最多降低 13.2%；集成进 Megatron-LM 后 rank 级偏斜最多降低 22.4%，完整训练迭代时间降低 6.0%；大规模仿真进一步确认多样设置下的收益。",
+          "contributions": [
+            "观察到 MoE 流水线中的计算尾巴必然暴露通信气泡，因此专家复制带来的额外通信可以“免费”塞进气泡。",
+            "提出反馈驱动的运行时三段式：预算探测器从执行反馈估通信预算、副本规划器决定跨服务器复制、专家调度器保持通信藏在计算之后。",
+            "在 64 张 H20 上以生产规模 MoE 负载验证，并集成进 Megatron-LM 给出训练侧收益。"
+          ],
+          "conclusions": [
+            "MoE 的负载不均不该只用负载均衡算法解决，可以把空闲的通信气当作免费搬运通道做专家复制。",
+            "通信预算从运行时反馈而非静态模型推导，才能适应真实 MoE 负载的波动。"
+          ],
+          "experiments": [
+            "64 张 H20、64 路专家并行：相对 MoonEP 算法带宽最多提升 19.6%，完整 prefill TTFT 最多降低 13.2%。",
+            "集成进 Megatron-LM 后 rank 级偏斜最多降低 22.4%，训练迭代时间降低 6.0%。",
+            "大规模仿真在多种硬件与工作负载下复现收益，验证结论不局限于单机环境。"
+          ],
+          "significance": "把“通信气泡”从浪费变成资源：MoE 负载不均的新解法是跨服务器复制专家并藏在计算后面。",
+          "arxivUrl": "https://arxiv.org/abs/2612.44469",
+          "pdfUrl": "https://arxiv.org/pdf/2612.44469.pdf",
+          "takeaway": "用流水线里本来浪费的通信气泡搬运专家副本，既均衡负载又不延长关键路径。",
+          "keyExperiment": "64 路 EP 下算法带宽 +19.6%、prefill TTFT -13.2%、训练迭代 -6.0%。",
+          "index": 9
+        },
+        {
+          "title": "Beyond the PCIe Bottleneck: Attaching a KV Cache Memory Pool to the Scale-Up Fabric",
+          "score": 4.4,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-25",
+          "authors": "Yuxiang Wang, Zhongliang Zhou, Yueji Liu, Lixin Niu, Jiao Zhang, Yuan Zhang, Yubo Ruan, Yuan Li, Yu Li, Wei Gong, Mao Miao, Yongzhan He, Hai Du, Peilong Wang, Zhenyu Hou, Jian Ouyang, Dou Shen",
+          "institutions": "北京邮电大学, 百度, 昆仑芯",
+          "abstract": "把 KV cache offload 到容量层是长上下文服务的常规做法，但收益取决于数据通路带宽。前缀复用下并发 reload 争抢共享 host 通路；稀疏 decode 下 HBM 热缓冲区减少检索流量，却牺牲部分 offload 换来的容量。scale-up 互连提供更宽的入口，但当前没有 fabric 上的内存设备。论文提出 Tianqu：挂在 scale-up fabric 上的 KV cache 内存池，引入 Memory Bridge Unit 桥接 fabric 传输与后端内存。在 M100B（xLink）上实现并接入 SGLang：池路径在模型生成的读上持续 110 GB/s（host 通路的 7.5 倍），前缀复用 TTFT 最多降低 56%，H200 上 128K 时 decode 吞吐比 HiSparse 高 53.6%。",
+          "contributions": [
+            "指出 KV offload 的真实瓶颈是入口带宽而非容量：在固定带宽通路后面堆容量无效。",
+            "提出把内存池直接挂到 scale-up fabric 上，用 MBU 桥接 fabric 传输与后端内存，并给出统一池寻址与拓扑无关访问规划。",
+            "在 M100B（xLink）上实现并接入 SGLang/HyperCache/HyperSparse，验证前缀复用与稀疏 decode 两种访问模式都受益。"
+          ],
+          "conclusions": [
+            "scale-up 互连可以同时承载计算通信与 KV 容量访问，为长上下文服务提供独立于 PCIe 的第二条入口。",
+            "拓扑无关的池寻址让上层引擎不必感知 fabric 形状，这是能接进现有服务栈的前提。"
+          ],
+          "experiments": [
+            "池路径在模型生成的读上持续 110 GB/s，是 host 通路的 7.5 倍。",
+            "前缀复用 TTFT 最多降低 56%；H200 上 128K 时 decode 吞吐比 HiSparse 高 53.6%。",
+            "检索只占每个 decode 步的 7.8%，说明数据通路不再卡住解码。"
+          ],
+          "significance": "把 KV 池接进 scale-up 网而非 PCIe，是长上下文服务里少见的硬件-系统协同改法。",
+          "arxivUrl": "https://arxiv.org/abs/2612.41702",
+          "pdfUrl": "https://arxiv.org/pdf/2612.41702.pdf",
+          "takeaway": "KV 容量该挂在 scale-up fabric 上：带宽 7.5 倍，前缀 TTFT 降 56%。",
+          "keyExperiment": "池路径 110 GB/s（host 通路 7.5 倍），前缀比较 TTFT -56%，128K decode 吞吐 +53.6%。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
