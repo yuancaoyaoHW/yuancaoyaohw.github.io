@@ -1,0 +1,340 @@
+{
+  "date": "2026-12-31",
+  "title": "2026-12-31 论文精选",
+  "lede": "今日主线是「通信与访存的账」：把 GPU 集合通信当编译计划、把 KV 的比特分成两层按需搬运、让 agent 共置与抢占重启都去省掉那一次重复读写。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 284
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Moodist: GPU Collectives as CPU-Driven Compiled Plans",
+          "score": 4.6,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-30",
+          "authors": "Vegard Mella, Thu Ngoc Le, Jacob Kahn",
+          "institutions": "FAIR at Meta, Columbia University",
+          "abstract": "大规模预训练与强化学习把模型切分到多机 GPU 集群上，通信即便在软硬件都已深度优化的情况下，仍是训练开销的重要来源。作者提出 moodist：面向 NVIDIA GPU 的集合通信库，采用零拷贝、CPU 驱动的编排，按 rail 对齐的分层集合通信，把通信计划编译为计划并在运行时按需生成 kernel，再用轻量级协程运行时规划与执行通信。在 GB300 上，moodist 相对 NCCL 各配置最快模式的几何平均加速为 1.44 至 1.98 倍，最高 4.98 倍；传输 671B 参数模型仅需 0.5 秒，比 PyTorch DTensor 快 32 倍。项目已开源。",
+          "contributions": [
+            "用 CPU 驱动的零拷贝编排取代 GPU 侧发起，把通信调度变成可编译的计划而非运行时模板",
+            "rail 对齐的分层集合通信配合运行时生成的 kernel，贴合多 rail 网络拓扑",
+            "开源实现，并逐配置对比 NCCL 的最快模式，而非其默认路径"
+          ],
+          "conclusions": [
+            "通信库的开销不只来自带宽，编排路径与 kernel 生成策略同样关键",
+            "以编译计划组织集合通信，可在多种并行配置下稳定快过 NCCL 最快模式"
+          ],
+          "experiments": [
+            "GB300 上相对 NCCL 各配置最快模式几何平均 1.44-1.98 倍，单配置最高 4.98 倍",
+            "671B 参数模型全量传输 0.5 秒，较 PyTorch DTensor 快 32 倍"
+          ],
+          "significance": "为 GPU 集合通信提供了「编译计划 + CPU 编排」这条替代路线。",
+          "arxivUrl": "https://arxiv.org/abs/2612.45769",
+          "pdfUrl": "https://arxiv.org/pdf/2612.45769.pdf",
+          "takeaway": "把集合通信当编译器问题：CPU 侧编译计划并在运行时生成 kernel，GB300 上稳定快过 NCCL 1.44-1.98 倍。",
+          "keyExperiment": "GB300 上几何平均 1.44-1.98 倍于 NCCL 最快模式，671B 模型 0.5 秒完成传输。",
+          "index": 1
+        },
+        {
+          "title": "CacheSplice: An Efficient Self-Speculative System for Long-Context Large Language Model Inference",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Cunyang Wei, Prajwal Singhania, Abhinav Bhatele, Yafan Huang",
+          "institutions": "University of Maryland",
+          "abstract": "长上下文推理中 KV cache 同时是显存与解码速度的瓶颈，现有优化难以同时做到低显存、高速度与高精度。CacheSplice 是一个自投机推理系统：显存中只保留低比特 KV 供 draft 使用，把残差比特卸载到主机内存；验证阶段采用混合精度验证，只把重要条目的残差比特拼接回来，其余上下文沿用低比特 KV，从而以极少的数据搬运保住精度。作者还实现了直接在低比特 KV 上计算的注意力 kernel，并按模型、硬件与负载自适应配置。在 A100 上，显存中的 KV cache 最多缩减 5.5 倍，解码吞吐相对 vLLM 最高提升 3.3 倍，精度与全精度推理持平。",
+          "contributions": [
+            "低比特 KV 留显存、残差比特卸载主机，组成「draft 用低比特、验证按需拼回」的自投机结构",
+            "混合精度验证只为重要条目搬运残差比特，在几乎不增加数据移动的前提下恢复精度",
+            "直接作用于低比特 KV 的注意力 kernel，并随模型、硬件与工作负载自适应调节"
+          ],
+          "conclusions": [
+            "精度损失集中在少量关键条目，按需拼回即可与全精度持平",
+            "把 KV 的比特分成显存常驻与主机备用两层，可同时压低显存并提速"
+          ],
+          "experiments": [
+            "A100 上显存中的 KV cache 最多缩减 5.5 倍",
+            "解码吞吐相对 vLLM 最高提升 3.3 倍，精度与全精度推理持平"
+          ],
+          "significance": "把 KV 压缩与投机解码合成一套显存与精度可调的推理系统。",
+          "arxivUrl": "https://arxiv.org/abs/2612.45583",
+          "pdfUrl": "https://arxiv.org/pdf/2612.45583.pdf",
+          "takeaway": "低比特 KV 留显存做 draft、残差比特放主机按需拼回：A100 上 5.5 倍显存节省、3.3 倍吞吐且精度持平。",
+          "keyExperiment": "A100 上相对 vLLM 解码吞吐最高 3.3 倍，KV 显存最多 5.5 倍缩减。",
+          "index": 2
+        },
+        {
+          "title": "Cast: Locality-Aware Co-location for Efficient Multi-Agent LLM Serving",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Seungjae Lim, Sukmin Cho, Sumin Lee, Youngjin Kwon",
+          "institutions": "KAIST",
+          "abstract": "多智能体系统会带着不断增长的上下文反复调用可识别的 agent，带来大量前缀 KV 复用机会；但这些机会能否成为 cache hit，取决于哪些 agent 共享同一个 serving 实例：它们的 KV 流量决定前缀存活率，未命中的前缀又会引入 prefill，拖慢同实例上的解码。在 MoE 模型上，同一分组还决定专家权重的共享程度。Cast 用代价模型从可复用的 agent profile 联合预测前缀保留率、miss-prefill 需求与共享 step 时间，据此决定把哪些 agent 共置为 serving 级 agent group，并在负载变化时调整放置同时保住可复用的 KV。在四个多智能体工作流上，相对 Agentix 平均调用延迟最多降低 44%，平均作业完成时间最多降低 42%。",
+          "contributions": [
+            "把 agent 共置形式化为同时影响前缀 KV 存活、prefill 需求与专家权重共享的放置问题",
+            "代价模型从可复用的 agent profile 联合预测前缀保留率、miss-prefill 需求与共享步时间",
+            "运行时随负载变化调整放置，且迁移时不丢弃可复用的 KV"
+          ],
+          "conclusions": [
+            "agent 放置本身就是一种缓存策略，路由侧追逐命中并不足够",
+            "同实例内的前缀竞争与专家共享必须一起建模，才能同时压低延迟与完成时间"
+          ],
+          "experiments": [
+            "四个多智能体工作流上，相对 Agentix 平均调用延迟最多降低 44%",
+            "平均作业完成时间最多降低 42%"
+          ],
+          "significance": "把多智能体 serving 的优化对象从单请求调度上移到 agent 分组布局。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46239",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46239.pdf",
+          "takeaway": "谁和谁同实例决定前缀 KV 能否活下来：按代价模型共置 agent，延迟最多降 44%、完成时间降 42%。",
+          "keyExperiment": "相对 Agentix 平均调用延迟最多降低 44%，平均作业完成时间最多降低 42%。",
+          "index": 3
+        },
+        {
+          "title": "What Survives Preemption? Validating LLM Post-Training Recovery Across Accelerators",
+          "score": 4.2,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Loki Chen, Li Han, Tianyi Chen, Gregory B. Rehm, Hongye Xie, Song Yang, Mingfu Liang, Tej Choudhary, Xi Liu",
+          "institutions": "Meta AI",
+          "abstract": "被抢占的 LLM 后训练作业常常要等数分钟 GPU，而另一个资源池可能正好空闲；但 checkpoint 能加载，并不代表 learner 知道哪些已保存的响应与 teacher 分数还能用于下一次更新。NextUpdate 验证 SFT、GRPO 强化学习与 on-policy 蒸馏中哪些 trainer 状态和在飞工作可复用：双队列调度器比较候选牺牲者能保住的工作量，并随资源池释放容量重新审视放置，可选分配规则还检查新设备能否维持作业原本的热身速率。在 A100、H100、GB200、MI350X、TPU v7 与 MTIA Iris 上（模型至 35B）评估：SFT 在四类加速器上均达标；配对重启中单个 MI350X 维持 H100 热身速率的 1.40 至 1.71 倍，复用已完成 rollout 使 64 组训练时间减少 28%。",
+          "contributions": [
+            "明确「抢占后可复用的是哪些状态」，覆盖 SFT、GRPO 与 on-policy 蒸馏三种后训练范式",
+            "双队列调度器按候选牺牲者可保住的工作量比较，并随池子容量变化重排放置",
+            "可选分配规则校验新设备能否维持原热身速率，避免接盘后反而变慢"
+          ],
+          "conclusions": [
+            "跨厂商加速器接盘可行，但必须区分「checkpoint 能加载」与「训练能继续」",
+            "复用已完成的 rollout 比在同一引擎上重新生成更省时间"
+          ],
+          "experiments": [
+            "SFT 在 NVIDIA A100/H100/GB200、AMD MI350X、Google TPU v7 与 MTIA Iris 上均达质量目标",
+            "配对重启中单个 MI350X 维持 H100 热身速率 1.40-1.71 倍；复用 rollout 使 64 组训练时间缩短 28%",
+            "5 分钟 SFT 试验中，迁移已完成工作推进 48 次更新，仅等待时为 16 次"
+          ],
+          "significance": "把抢占从「重跑」变成「续跑」，让异构加速器池可以互相接盘。",
+          "arxivUrl": "https://arxiv.org/abs/2612.45686",
+          "pdfUrl": "https://arxiv.org/pdf/2612.45686.pdf",
+          "takeaway": "抢占恢复的关键是判定哪些在飞工作可复用：MI350X 可维持 H100 热身速率 1.40-1.71 倍，复用 rollout 省 28% 训练时间。",
+          "keyExperiment": "异构加速器上 SFT 全部达标，复用已完成 rollout 使 64 组训练时间减少 28%。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Read Once, Loop Many: Fast Long-Context Decoding for Looped Language Models",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Zhixu Du, Yuhan Cheng, Hancheng Ye, Dongting Li, Mingyuan Ma, Hai Helen Li, Yiran Chen",
+          "institutions": "Duke University",
+          "abstract": "循环语言模型对每个 token 把同一批层复用多次，每次循环都要重读整份 KV cache：32 次循环、4K 上下文时生成一个 token 要读 11GB，64 并发下这些读取占解码步的 82%。缓存本身在循环间不变，但直接复用早期读取会在 RULER 上掉 12/62 分。ROLM 发现上下文的内容可以跨循环复用，只要各部分权重跟随 query：它把上下文分块当作 MoE 的专家，32 次循环中有 3 次所有专家都跑，其余循环只跑 router（每块一次点积）和最受信任的单个专家。ROLM 无需训练也无需校准，在 vLLM 中把注意力访存降到 15%，Huginn 解码步快 3.3 倍，Dory2.0-4B 在 128K 上下文快 1.7 倍，四个模型族六个基准上精度与精确注意力相差不到 1 分。",
+          "contributions": [
+            "指出循环模型的 KV 重复读取浪费，并证明直接复用早期读取会明显掉精度",
+            "把上下文分块当作 MoE 专家、按 query 做路由，替代循环内的全量重读",
+            "免训练免校准，可直接接入 vLLM 等现有推理栈"
+          ],
+          "conclusions": [
+            "循环间 KV 不变，但复用方式必须跟随 query，否则长上下文精度崩塌",
+            "仅在前几次循环保留全专家，其余循环按路由取单专家，即可同时省访存与保精度"
+          ],
+          "experiments": [
+            "注意力访存降至 15%，Huginn 解码步快 3.3 倍，Dory2.0-4B 在 128K 上下文快 1.7 倍",
+            "同缓存配置下，FlashLoop 与 WISE 的每步耗时约为 ROLM 的两倍",
+            "四个模型族六个基准上精度与精确注意力相差不到 1 分"
+          ],
+          "significance": "给循环/递归复用同一套权重的模型，补上了长上下文解码最贵的一次访存。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46794",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46794.pdf",
+          "takeaway": "把上下文分块当专家按 query 路由：循环内只读一次 KV，访存降到 15%、解码快 3.3 倍且精度不掉。",
+          "keyExperiment": "vLLM 中注意力访存降到 15%，Huginn 解码步快 3.3 倍，精度与精确注意力相差不到 1 分。",
+          "index": 5
+        },
+        {
+          "title": "BRACE-KV: Risk-Controlled Budget Selection for KV-Cache Compression",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2026-12-30",
+          "authors": "Hyunjin Yi, Oteo Mamo, Olga Kogiou, Guang Wang, Weikuan Yu",
+          "institutions": "Florida State University",
+          "abstract": "KV cache 显存是长上下文推理的主要瓶颈，而现有压缩方法给所有请求分配同一个预算：分配多了浪费缓存，分配少了任务分数下降。BRACE-KV 为每个请求单独选择缓存预算，同时控制预算不足的概率。由于任务分数并不总是随预算单调上升，作者把稳定预算需求定义为：从此预算起、所有更高的测试预算都落在 FullKV 分数既定容差内的最小预算，并证明预算不足可由每个请求的单一临界分数刻画，于是能在留出数据上校准判定阈值，并对未来的不足风险给出高概率保证。在 LongBench 的四个 8B 模型-后端组合上，经临界分数校准的 BRACE-KV 平均所选预算为所有已校准策略中最低，为 FullKV 的 38.86%；同样风险限制下的固定策略要用 2.32 倍预算。",
+          "contributions": [
+            "按请求选择 KV 预算，并把预算不足风险写成受控的概率约束",
+            "定义稳定预算需求，证明其由单一临界分数决定，可在留出数据上高概率校准",
+            "给出数据集身份路由的诊断，说明校准策略在推理时不依赖数据集身份"
+          ],
+          "conclusions": [
+            "同等风险约束下，按请求选预算比固定预算省一半以上",
+            "把预算选择视为风险控制问题，可给出概率保证而非经验调参"
+          ],
+          "experiments": [
+            "LongBench 四个 8B 模型-后端组合上平均所选预算为 FullKV 的 38.86%",
+            "同风险限制下校准的固定策略需 2.32 倍预算",
+            "临界分数策略在不知数据集身份时可弥合固定到路由预算差距的 91.8%"
+          ],
+          "significance": "把 KV 压缩预算从「全局一个数」改成「逐请求带风险保证的选择」。",
+          "arxivUrl": "https://arxiv.org/abs/2612.45573",
+          "pdfUrl": "https://arxiv.org/pdf/2612.45573.pdf",
+          "takeaway": "每个请求一条临界分数就能定预算：LongBench 上平均只用 FullKV 的 38.86%，比固定策略省 2.32 倍。",
+          "keyExperiment": "LongBench 上平均预算 38.86% 的 FullKV，同风险约束下固定策略需 2.32 倍。",
+          "index": 6
+        },
+        {
+          "title": "CASS: Critical-Path-Aware Scheduling for Self-Speculative Decoding in Looped Language Models",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-30",
+          "authors": "Xinpei Gao",
+          "institutions": "University of Science and Technology of China",
+          "abstract": "循环语言模型靠复用共享 Transformer 块扩大有效深度，但逐 token 的串行递推严重拖慢自回归解码。自投机解码会跨位置与深度流水化候选 token，然而无差别地扩大执行批会把算力浪费在被拒绝的分支上，并推高每步延迟。CASS 是一个在线框架：跨调用时用可逆子树暂停保住缓存的 hidden 与 KV 状态，把后缀取回推迟到下一个可执行主链；单次调用内把候选与其因果前驱祖先打包，针对边际 GPU 延迟最大化一步临界路径代理指标。在因果闭包下该代理收益恰好化为节点可加的终止概率质量，于是可用 profiling 得到的 Pre、Core、Coda 三段 CUDA Graph 代价做快速联合批选。在 RTX 4090 上相对全深度自回归取得 2.64 至 6.48 倍加速，十组评测面板上比最快同类方法快 4.8% 至 18.1%。",
+          "contributions": [
+            "跨调用用可逆子树暂停保留 hidden 与 KV 状态，把后缀取回延后到下次可执行主链",
+            "把批选写成一步临界路径代理指标，在因果闭包下化简为节点可加的终止概率质量",
+            "以 Pre/Core/Coda 三段 CUDA Graph 实测代价定价，做在线联合批选"
+          ],
+          "conclusions": [
+            "投机批并非越大越好，按临界路径挑候选可少算 38% 到 41% 的循环计算",
+            "代理指标必须与实测 GPU 代价挂钩，否则无差别扩批会吃掉收益"
+          ],
+          "experiments": [
+            "RTX 4090 上相对全深度自回归加速 2.64-6.48 倍，十组面板均优于最快同类方法 4.8%-18.1%",
+            "与最大宽度执行对比，循环计算减少 37.9%-40.9%，四个模型-GPU 组合吞吐均提升",
+            "RTX A6000 上 Main Suite 加速 7.15 倍"
+          ],
+          "significance": "把自投机解码的批选从「尽量宽」改成「只跑临界路径」。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46493",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46493.pdf",
+          "takeaway": "候选批按一步临界路径定价，RTX 4090 上自动回归加速 2.64-6.48 倍，循环计算少算近四成。",
+          "keyExperiment": "RTX 4090 上 2.64-6.48 倍加速；循环计算减少 37.9%-40.9%。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "BFPS: A Bidirectional Folded Prefix Scan Context Parallelism for Linear Attention",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-30",
+          "authors": "Ruiyu Qiu, Weiqiang Wu, Peng Guo, Zhi Li, Jiangben Wang",
+          "institutions": "Huawei Technologies",
+          "abstract": "上下文并行把线性注意力扩展到更长序列，混合模型常用 zigzag 切分来均衡因果注意力负载；但在非对角状态转移下，跨非连续块恢复边界状态会带来高昂通信与存储成本。BFPS 是一个三阶段 CP 策略，同时支持 zigzag 切分与非对角转移：先由相邻设备交换仿射摘要，把块折叠成连续的两块区间；再由奇偶设备域并行对各自序列半段做前缀扫描；最后用一轮通信分发前缀以恢复边界状态。该设计达到对数级通信深度与每设备传输量，临时存储为常数，并用 head-group 流水重叠计算与通信。在 256 张 Ascend 950DT NPU 上，每 NPU 16K 序列长度时相对 KCP 把 Kimi Delta Attention 加速 2.36 倍；1B 混合模型端到端训练吞吐提升 49.7%，KDA 扫描的临时显存随 CP 规模几乎不变。",
+          "contributions": [
+            "三阶段折叠前缀扫描，在 zigzag 切分与非对角状态转移同时成立",
+            "通信深度与每设备传输量降至对数级，临时存储为常数",
+            "head-group 流水线重叠计算与通信，不改模型结构即可接入"
+          ],
+          "conclusions": [
+            "非对角转移的边界状态恢复不必线性流水，折叠后一轮即可完成",
+            "通信复杂度下降后，长序列训练的瓶颈从通信转回计算"
+          ],
+          "experiments": [
+            "256 张 Ascend 950DT NPU、每 NPU 16K 序列时 KDA 相对 KCP 加速 2.36 倍",
+            "1B 混合模型端到端训练吞吐提升 49.7%",
+            "KDA 扫描所需临时显存随 CP 规模增大几乎不变"
+          ],
+          "significance": "让线性注意力的上下文并行在 zigzag 切分下也能保持对数通信。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46190",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46190.pdf",
+          "takeaway": "把 zigzag 块折叠成连续区间再做双向前缀扫描：256 张 Ascend 950DT 上 KDA 快 2.36 倍，训练吞吐 +49.7%。",
+          "keyExperiment": "256 张 Ascend 950DT 上 KDA 加速 2.36 倍，端到端训练吞吐提升 49.7%。",
+          "index": 8
+        },
+        {
+          "title": "CapsuleGQA: Group-Adaptive Attention Decoding on Multi-HBM Arm SME Servers",
+          "score": 3.9,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Chenyang Huang, Hang Cao, Hualun Zhu, Qinghua Yu, Yi He",
+          "institutions": "Zhejiang University of Science and Technology",
+          "abstract": "GQA 解码是 LLM 推理服务的核心计算阶段，每生成一个 token 都要重扫不断增长的 KV cache。带 Arm SME 与多个 HBM 域的服务器兼具高带宽与外积算力，但现有实现用固定 tile 布局，在窄 query group 下大量 SME tile 闲置；整请求级调度在低并发时也让许多核空闲。CapsuleGQA 协同设计组自适应的核内计算与多域层次调度：把连续 key/value 打包成匹配两侧外积的 KV capsule，按 query group 宽度调整核内 tile 布局与在线 softmax，减少冗余外积与单独转置；再以 capsule 为粒度做层次调度，协调域间数据放置与域内任务分配。在 592 核、16 个 HBM 域的 Arm SME 服务器上，20 个 GQA 解码负载相对当前 SOTA 基线加速 1.211 至 18.249 倍。",
+          "contributions": [
+            "把连续 key/value 打包成 KV capsule，使核内 tile 布局可按 query group 宽度自适应",
+            "按组宽调整在线 softmax 的计算顺序，减少冗余外积与单独转置",
+            "以 capsule 为粒度做多 HBM 域层次调度，兼顾本地访存与多核负载均衡"
+          ],
+          "conclusions": [
+            "多 HBM 域架构的瓶颈常在调度粒度而非峰值带宽，细粒度打包可同时解开",
+            "核内 tile 布局与 query group 宽度脱节是 SME 类加速器的主要浪费来源"
+          ],
+          "experiments": [
+            "592 核、16 个 HBM 域的 Arm SME 服务器上，20 个 GQA 解码负载加速 1.211-18.249 倍",
+            "窄 query group 下 SME tile 闲置与低并发时核心空闲的问题同时得到缓解"
+          ],
+          "significance": "为多 HBM 域 + SME 这类新加速器形态给出了 GQA 解码的协同设计方案。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46264",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46264.pdf",
+          "takeaway": "把 KV 打成 capsule 并按组宽自适应 tile 与调度：592 核 Arm SME 服务器上 20 个负载加速 1.211-18.249 倍。",
+          "keyExperiment": "592 核 16 个 HBM 域的 Arm SME 服务器上，20 个 GQA 负载相对 SOTA 基线加速 1.211-18.249 倍。",
+          "index": 9
+        },
+        {
+          "title": "Tandem: A Unified-Memory Dual-Engine Inference System for MiniMax-H3-Image on AMD Ryzen AI MAX+ 395",
+          "score": 3.8,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-30",
+          "authors": "Di Hu, Yige Xue, Xinwei Zheng, Shan Yang",
+          "institutions": "NovoCube AI",
+          "abstract": "本文给出 Tandem：在 AMD Ryzen AI MAX+ 395（40 CU iGPU、32 AIE NPU、128GB 统一内存）上，为 W8A8 ConvRot 量化 MiniMax-H3-Image 扩散 Transformer 从零实现的推理系统。DiT 线性层与 50 层剪枝 Qwen3-VL 文本编码器用 int8 权重与激活、256 路 Hadamard 旋转与逐通道 scale，注意力与 VAE 保持 bf16，合计占 48.1GB。Tandem 协同设计 256 字节对齐权重包、iGPU int8 GEMM 与 raw-WMMA 注意力、NPU int8 GEMM，以及 N 切分的双引擎调度器，并用单次舍入使双引擎与纯 iGPU 输出逐位一致。2048² 六步生成冷启动从 135.53 秒降到 30.28 秒（4.48 倍），去噪 35.83 秒到 26.76 秒。",
+          "contributions": [
+            "统一内存下 iGPU 与 NPU 的 N 切分双引擎调度，用单次舍入保证输出逐位一致",
+            "256 字节对齐权重包配合各引擎特化的 GEMM（iGPU raw-WMMA 注意力、NPU int8 GEMM 原生 int32 累加器）",
+            "给出可复现的端到端数字、消融与负面结果，暴露量化扩散模型在端侧的真实瓶颈"
+          ],
+          "conclusions": [
+            "统一内存让双引擎协作成为可能，但一致性与调度切分必须共同设计",
+            "冷启动时间主要被权重加载支配，跨引擎共享缓冲比算力更值得优化"
+          ],
+          "experiments": [
+            "2048² 六步生成冷启动从 135.53 秒（SGLang int8）降到 30.28 秒，4.48 倍",
+            "1024² 冷启动从 111.31 秒降到 8.94 秒（12.46 倍），去噪 24.55 秒到 6.81 秒",
+            "2048² 上与 SGLang int8 的匹配潜变量对比达 29.42 dB PSNR、SSIM 0.966"
+          ],
+          "significance": "端侧 iGPU + NPU 双引擎推理在真实扩散模型上的可行性验证。",
+          "arxivUrl": "https://arxiv.org/abs/2612.46549",
+          "pdfUrl": "https://arxiv.org/pdf/2612.46549.pdf",
+          "takeaway": "iGPU 与 NPU 按 N 切分并保证逐位一致：2048² 冷启动从 135.5 秒降到 30.3 秒，1024² 达 12.46 倍。",
+          "keyExperiment": "2048² 冷启动 135.53 秒降到 30.28 秒（4.48 倍），1024² 冷启动 12.46 倍。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
