@@ -1,0 +1,344 @@
+{
+  "date": "2027-01-01",
+  "title": "2027-01-01 论文精选",
+  "lede": "今日聚焦 LLM 服务系统的三次解耦：路由与分层 KV 保留闭环优化、逐位可复现推理引擎、主机内存承载循环状态；算法侧看投机解码在 MoE 上的剩余空间与查询级衰减，架构侧是 INT4 解码注意力的波感知调度与多模态决策的共享前缀并行推理。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 310
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Closed-Loop Routing and Reuse-Value KV Cache Management for Disaggregated Agentic LLM Serving",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-31",
+          "authors": "Chaofan Ling",
+          "institutions": "Shenzhen Research Institute of Big Data",
+          "abstract": "多轮智能体负载会发送长且前缀可复用的提示，中间夹着长尾工具执行延迟。在预填充-解码分离集群中，路由决定 KV 状态在哪产生与读取，保留策略决定未来前缀能否命中，二者相互耦合；分开优化会造成热点头队、跨节点传输过多或活跃会话被过早淘汰。本文联合优化预填充路由与分层 KV 保留，在尾部首令牌时延 SLO 下最大化可持续吞吐。两者共享一个包含排队积压、等待与负载重叠、多通道链路竞争、重算回退和在线分位数校准的 TTFT 代价模型。作者提出单一权威软租约驻留、按风险的每令牌期望节省保留策略，以及截止期约束最小工作量路由（DB-MinWork）与 Erlang-C 拥塞定价路由（CP-Route）。在 3/8 实例预填充池仿真中，闭环策略比最小负载共享池提升 1.33-1.82 倍可持续吞吐，比粘性本地缓存提升 1.49-2.50 倍，比贪心最小 TTFT 路由提升 1.12-1.26 倍。",
+          "contributions": [
+            "把预填充路由与分层 KV 保留放入同一闭环优化框架，共享含排队、链路竞争与重算回退的 TTFT 代价模型。",
+            "提出单一权威软租约驻留 + 复用价值保留策略，并给出 DB-MinWork 与 CP-Route 两种路由策略。",
+            "用 AgentX 真实 Claude Code 会话轨迹与合成负载做 3/8 实例预填充池的离散事件仿真验证。"
+          ],
+          "conclusions": [
+            "令牌命中率（92-94%）难以预测分层池容量，复用价值驱动的保留策略贡献了大部分吞吐收益。",
+            "DB-MinWork 相比 CP-Route 减少 41-54% 跨节点 KV 读取，同时保持相近吞吐。"
+          ],
+          "experiments": [
+            "3/8 实例预填充池中可持续吞吐比最小负载共享池高 1.33-1.82 倍、比粘性本地缓存高 1.49-2.50 倍。",
+            "相比贪心最小 TTFT 路由提升 1.12-1.26 倍，跨节点 KV 读取减少 44-60%。",
+            "在线质量监控 + LRU 回退可抵御退化的复用元数据。"
+          ],
+          "significance": "把 PD 分离集群的路由与分层 KV 缓存管理统一到单一 TTFT-SLO 优化框架。",
+          "arxivUrl": "https://arxiv.org/abs/2612.48021",
+          "pdfUrl": "https://arxiv.org/pdf/2612.48021.pdf",
+          "takeaway": "路由与 KV 保留必须闭环联合优化，复用价值而非命中率决定分层缓存收益。",
+          "keyExperiment": "8 实例预填充池仿真中吞吐最高提升 1.82 倍，DB-MinWork 跨节点 KV 读减少 41-54%。",
+          "index": 1
+        },
+        {
+          "title": "InvariKV: A Fast, Bit-Reproducible Inference System for Long Reasoning Chains",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2026-12-31",
+          "authors": "Shankai Chen, Jun Ouyang, Zixiao Jin, Xin Dong, Siyu Zhu, Haisheng Fu, Jiachun Liao, Yang He, Jie Liang",
+          "institutions": "机构未标注（双盲投稿）",
+          "abstract": "服务引擎开始提供可复现推理：相同请求与种子在任何负载下输出一致。仅负载波动就能让 4B 模型 AIME 得分从 38/60 摆到 47/60；但现有可复现模式必须限并发避免抢占，比最快模式慢 8-10 倍。压缩 KV 缓存、投机解码与动态调度能找回速度，却让输出依赖调度：即便数值与批大小无关，45 条发生驱逐的 AIME 推理链随每步 token 数变化全部发散。InvariKV 以可复现性为约束，协同设计 4 位驱逐式 KV 缓存、多位置内核与调度，使缓存状态只依赖已提交 token。作者证明这使投机解码精确，给出五条充分规则，其中三条缓存规则仅损失 3% 吞吐。固定槽位数下输出跨负载、步长与抢占逐位一致，覆盖六模型、最长 64K。4B 上比 FP8 可复现引擎快 1.59-1.68 倍，内存压力下比 vLLM 最快非可复现模式快 1.08-1.32 倍，种子平均精度差 ≤1.1 分。",
+          "contributions": [
+            "指出压缩 KV 缓存、投机解码与动态调度叠加会破坏可复现性：45 条驱逐链在步长变化时全部发散。",
+            "以可复现性为约束协同设计 4 位驱逐式缓存、多位置内核与调度，缓存状态仅依赖已提交 token。",
+            "证明该设计使投机解码精确，并给出五条充分规则，消融验证缺一不可。"
+          ],
+          "conclusions": [
+            "固定槽位数下输出在负载、步长、抢占变化下逐位一致（6 个模型、最长 64K）。",
+            "可复现不必以大幅降速为代价，内存压力下甚至超过最快的非可复现模式。"
+          ],
+          "experiments": [
+            "4B 模型上比 FP8 可复现引擎快 1.59-1.68 倍。",
+            "长推理链内存压力下比 vLLM 最快非可复现模式快 1.08-1.32 倍。",
+            "三条缓存规则仅损失 3% 吞吐，种子平均精度损失 ≤1.1 分。"
+          ],
+          "significance": "首个在压缩 KV 缓存与投机解码下仍保证逐位可复现的服务系统。",
+          "arxivUrl": "https://arxiv.org/abs/2612.48839",
+          "pdfUrl": "https://arxiv.org/pdf/2612.48839.pdf",
+          "takeaway": "把可复现性当一等设计约束，可用 4 位驱逐缓存与调度协同把 8-10 倍的可复现税几乎抹平。",
+          "keyExperiment": "4B 上比可复现 FP8 引擎快 1.59-1.68 倍，且跨负载/步长/抢占输出逐位一致。",
+          "index": 2
+        },
+        {
+          "title": "GGUFlash: An Inference Engine for Fast, Lossless Speculative Decoding of Quantized GGUF LLMs",
+          "score": 4.3,
+          "channel": "AI Infra",
+          "category": "cs.CL",
+          "date": "2026-12-31",
+          "authors": "Chi Liu, Xin Chen, Yuchuan Weng, Srinivasan Manoharan",
+          "institutions": "PayPal",
+          "abstract": "量化 GGUF 检查点是部署开源大模型的主流方式，但单流解码受访存带宽限制。投机解码可把这一代价摊销到候选块上，但在现代混合架构中，并行多行验证会改变浮点归约顺序，且在草稿被拒时破坏就地更新的循环状态，从而静默改变输出。本文提出 GGUFlash，一个开源 CUDA 推理引擎，为 GGUF 模型提供快速且严格无损的投机解码。它结合加载期 INT8 张量核权重重排与行不变归约、基于位置的采样，以及面向循环状态的 tape-and-fold 回滚，覆盖稠密、Gated DeltaNet 混合与 MoE 架构。在 NVIDIA H100 上，GGUFlash 比朴素实现快 2.96-6.21 倍，比带原生 DFlash(2) 的实现快 1.29-1.88 倍，长提示预填充快 2.0-3.8 倍（相对自研朴素解码器 2.16-4.40 倍），且输出 100% token 级一致；已开源。",
+          "contributions": [
+            "定位量化 GGUF 混合架构上投机解码会静默改写输出的两类根因：并行归约顺序变化与循环状态破坏。",
+            "提出行不变归约、位置键控采样与 tape-and-fold 循环状态回滚，实现严格无损投机解码。",
+            "以 INT8 张量核加载期权重重排实现高性能，开源为 CUDA 引擎并发布 PyPI 包。"
+          ],
+          "conclusions": [
+            "在稠密、Gated DeltaNet 混合与 MoE 三类架构上均保持 100% token 级一致的输出。",
+            "投机解码带来的加速可以直接叠加在量化 GGUF 推理路径上，无需牺牲数值确定性。"
+          ],
+          "experiments": [
+            "H100 上比朴素实现快 2.96-6.21 倍，比原生 DFlash(2) 实现快 1.29-1.88 倍。",
+            "长提示预填充快 2.0-3.8 倍，相对自研朴素解码器快 2.16-4.40 倍。",
+            "全部测试中输出与自回归解码 100% token 级一致。"
+          ],
+          "significance": "让量化 GGUF 模型也能安全使用投机解码，速度与无损性兼得。",
+          "arxivUrl": "https://arxiv.org/abs/2612.48743",
+          "pdfUrl": "https://arxiv.org/pdf/2612.48743.pdf",
+          "takeaway": "混合架构上投机解码必须解决归约非确定与循环状态回滚，才能做到真正无损。",
+          "keyExperiment": "H100 上对朴素实现 2.96-6.21 倍加速且输出 100% 逐 token 一致。",
+          "index": 3
+        },
+        {
+          "title": "GhostCake: Your GPU Doesn't Need the Recurrent State",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2026-12-31",
+          "authors": "Feiyang Wu, Zhuoran Li, Youwei Zhuo",
+          "institutions": "Peking University",
+          "abstract": "高吞吐 LLM 解码依赖批处理摊薄每步权重读取与内核启动开销。稀疏线性注意力能以较大的每请求状态提升长上下文召回（SDM 可达 GB 级），但每 token 只触及极少数行。把这些大状态常驻 GPU 会限制批大小、让算力闲置，每 token 访问量小又让主机内存有吸引力。但面向只追加 KV 缓存的卸载策略并不适用：每个 token 都会就地修改旧行，且依赖模型专用的 GPU 内核。本文提出 GhostCake，一个服务系统与编译器，把主机内存变成解码并发度。所有请求共享一次解码步，固定 CPU 线程就地更新主机行，并在延迟写回前返回输出依赖；编译器直接从模型已编译 GPU 内核推导出对应 CPU 更新，跨层复现位级输出。消费级 GPU 上，卸载使较大 SDM 模型全 GPU 解码吞吐提升 4.5 倍、较小模型提升 2.2 倍；严格 token 时延目标下排队有效吞吐提升 7.55 倍。",
+          "contributions": [
+            "指出现有 KV 缓存卸载策略不适用于就地修改的循环/稀疏状态，需要把状态放到主机内存换取解码并发。",
+            "提出编译器从已编译 GPU 内核推导出等价的 CPU 就地更新，跨层保证位级一致。",
+            "设计所有请求共享一次解码步、CPU 线程就地更新并先返回输出依赖的 serving 架构。"
+          ],
+          "conclusions": [
+            "把 GB 级循环状态卸载到主机内存后，批大小与 GPU 算力利用率同时被释放。",
+            "编译生成的 CPU 更新与 GPU 内核在位级输出上等价，不引入数值偏差。"
+          ],
+          "experiments": [
+            "消费级 GPU 上较大 SDM 模型全 GPU 解码吞吐提升 4.5 倍，较小模型提升 2.2 倍。",
+            "严格 token 时延目标下的随机到达测试中，可接受排队有效吞吐提升 7.55 倍。",
+            "编译器推导的 CPU 更新跨层复现原内核的位级输出。"
+          ],
+          "significance": "为稀疏/循环状态模型给出 GPU-主机协同的服务范式，绕开显存容量墙。",
+          "arxivUrl": "https://arxiv.org/abs/2612.47987",
+          "pdfUrl": "https://arxiv.org/pdf/2612.47987.pdf",
+          "takeaway": "GPU 不必持有巨大的循环状态：搬到主机内存并由编译器生成等价 CPU 更新，吞吐可翻数倍。",
+          "keyExperiment": "消费级 GPU 上解码吞吐提升 4.5 倍，排队有效吞吐提升 7.55 倍。",
+          "index": 4
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Token Arbitrage: Asymmetric Test-Time Scaling for an Efficient Agentic Serving System",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-31",
+          "authors": "Jinwoo Park, Hyunjoon Cho, Eunjin Baek, Giseong Kim, Gwangin Kim, Kyeongmin Kim, Hyunwoo Ahn, Haseung Bong, Eunhoo Lee, Changsu Kim",
+          "institutions": "MangoBoost",
+          "abstract": "智能体以多轮方式运行长任务，每一轮回复都会把前沿模型的 token 成本叠加到任务总成本上。单用前沿模型成功率最高但最贵，单用小模型便宜但成功率低。本文的洞察是：在同一轮内让两个模型朝相反方向扩展——前沿模型向下、小模型向上。TokenArb 是一个免训练的 serving 系统，通过非对称测试时扩展把前沿模型的部分解码卸载到小模型部署上，以提高每美元智能。前沿模型开启每一轮并在不确定时继续写作；随后由小模型并行生成多个候选续写，第一个合法者直接提交、无需裁判。TokenArb 可作为部署叠加层，适用于服务商已有的任意前沿-小模型组合。在两个开源前沿模型、两个小模型与两个智能体基准上，TokenArb 使每任务成本比单用前沿模型低 34-65%，同时解决 85.1-99.5% 的任务，相当于每美元解决任务数提升 1.4-2.9 倍。",
+          "contributions": [
+            "提出非对称测试时扩展：同一轮内前沿模型少写、小模型多写，把不确定的后半段解码外包出去。",
+            "小模型并行试探多个续写、首个合法者直接提交，无需额外裁判模型，系统免训练即可叠加部署。",
+            "在多种前沿/小模型配对与两个智能体基准上给出成本-成功率帕累托分析。"
+          ],
+          "conclusions": [
+            "投入产出比可用每美元解决任务数衡量，TokenArb 在该指标上稳定优于单用前沿模型。",
+            "无需训练与裁判模型，说明“投机型”两极模型协作本身就有显著经济性。"
+          ],
+          "experiments": [
+            "每任务成本比单用前沿模型低 34-65%。",
+            "解决 85.1-99.5% 的任务量，每美元解决任务数提升 1.4-2.9 倍。",
+            "无需训练即可部署在任意已有前沿-小模型对之上。"
+          ],
+          "significance": "把模型级联从“路由”变成“同轮分工”，为 agentic serving 提供了新的成本优化维度。",
+          "arxivUrl": "https://arxiv.org/abs/2612.48596",
+          "pdfUrl": "https://arxiv.org/pdf/2612.48596.pdf",
+          "takeaway": "前沿模型只写不确定的前缀、小模型并行补齐，可以把每美元解决任务数提高 1.4-2.9 倍。",
+          "keyExperiment": "在开源前沿/小模型配对与两个 agentic 基准上成本降 34-65%，任务量保持 85.1-99.5%。",
+          "index": 5
+        },
+        {
+          "title": "How Much Speedup Is Left for Speculative Decoding on MoE Models?",
+          "score": 4.1,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2026-12-31",
+          "authors": "Hongyu Li, Kuan Liu, Hong Huang, Huimin Lu, Yuan Chen, Xiaoyu Shen",
+          "institutions": "City University of Hong Kong, Eastern Institute of Technology Ningbo",
+          "abstract": "投机解码在一步内并行验证多个草稿 token，复用解码步已加载的权重来加速生成。但在混合专家（MoE）目标模型中，令解码变廉价的稀疏性同时限制了这种复用：验证要加载其 token 所选专家的并集，草稿越长代价越高，甚至抵消收益。因此收益究竟来自“预测更多 token”还是“让验证更便宜”仍不清楚，既有研究从大幅加速到明显变慢不等。本文在六个 MoE 与四个稠密目标上，对比“草稿免费且全部接受”的理想加速与真实草稿的实测加速。理想情况下，每个 token 选各自专家的 MoE 只达线性加速上限的 50%，所有 token 共享专家时 60%，而两个稠密目标为 70-78%。真实草稿下，验证两倍 token 仅多产出约 1 个 token，MoE 实际加速下降 10%，27B 稠密上升 7%；专家全在 GPU 上时自适应缩短 DFlash 草稿反而降速 5%，全部卸载时提升 45%。",
+          "contributions": [
+            "把投机解码加速上限拆成“理想上限”与“真实草稿实现率”，量化 MoE 与稠密模型的差距来源。",
+            "指出 MoE 的专家并集加载是限制验证复用效率的关键，并给出不同专家放置下的调参建议。",
+            "跨六个 MoE 与四个稠密目标系统评估，覆盖真实草稿与自适应草稿长度策略。"
+          ],
+          "conclusions": [
+            "MoE 上理想加速只到线性上限的 50-60%，明显低于稠密的 70-78%，剩余空间来自降低验证成本而非加长草稿。",
+            "调参结论：专家全进 GPU 时按该批大小调草稿长度与块长；部分卸载时优先把显存给激活专家最多的层。"
+          ],
+          "experiments": [
+            "同一组真实草稿下，验证两倍 token，MoE 实际加速下降 10%，27B 稠密上升 7%。",
+            "专家全在 GPU 时自适应缩短 DFlash 草稿降速 5%；全卸载时反而提升 45%。",
+            "理想上限：MoE 每 token 独立选专家 50%、共享专家 60%，稠密 70-78%。"
+          ],
+          "significance": "给出“MoE 上投机解码还剩多少空间”的量化答案，纠正一刀切的调参直觉。",
+          "arxivUrl": "https://arxiv.org/abs/2612.47734",
+          "pdfUrl": "https://arxiv.org/pdf/2612.47734.pdf",
+          "takeaway": "MoE 的收益瓶颈在验证阶段加载的专家并集，加长草稿未必更快，须按专家驻留情况反向调参。",
+          "keyExperiment": "验证两倍 token 时 MoE 加速反降 10%、稠密升 7%；全卸载场景缩短草稿可提速 45%。",
+          "index": 6
+        },
+        {
+          "title": "Learning When to Forget at Long Contexts",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2026-12-31",
+          "authors": "Jatin Prakash, Aviv Bick, Luke McDermott, Rajesh Ranganath, Albert Gu, Nimit Sohoni",
+          "institutions": "Carnegie Mellon University, New York University, Cartesia",
+          "abstract": "ALiBi、FoX 等基于衰减的位置编码通过压低远距离 token 权重来偏向近邻，这利于语言建模与外推，却也让模型遗忘远端信息、损害长上下文召回。另一极端是去掉位置编码（NoPE）：token 都可访问，但缺少近邻偏置使语言建模变差。二者都不适合每个查询 token：有些需要局部上下文，有些需要远端信息。注意力本就缓存全部历史 token，每个查询都可在读取时决定衰减强度。本文提出查询相关衰减（QDecay），为每个查询设置衰减强度的控制器：保留衰减以偏好近邻，或完全去除以恢复 NoPE。QDecay 施加于 ALiBi 后，困惑度在 16 倍训练长度内保持稳定（其他所有位置编码都退化）；RULER 召回在 32K/64K 上领先所有基线至少 17 个绝对点，扩展到 128K 后超过最强基线两倍以上。短上下文无损失，仅增加不到 0.1% 参数，兼容 FlashAttention 类算法。",
+          "contributions": [
+            "提出 QDecay：让每个查询在读取时决定衰减强度，在显式近邻偏置与 NoPE 之间连续切换。",
+            "参数量增加不到 0.1%，并可套用到任意加性衰减编码（已在 ALiBi 上验证）。",
+            "给出与 FlashAttention 类快速内核兼容的高效实现并开源。"
+          ],
+          "conclusions": [
+            "衰减位置编码的“遗忘”问题可以在查询级动态缓解，不必在 ALiBi/NoPE 之间二选一。",
+            "该机制在短上下文无代价、长上下文收益显著，参数与计算开销可忽略。"
+          ],
+          "experiments": [
+            "困惑度在 16 倍训练长度内保持稳定，其余被测位置编码全部退化。",
+            "RULER 召回在 32K 与 64K 上领先所有基线至少 17 个绝对点，扩展到 128K 后超过最强基线两倍以上。",
+            "仅增加 <0.1% 参数，短上下文与最优编码持平且优于 RoPE。"
+          ],
+          "significance": "为长上下文外推与召回矛盾提供了轻量、可插拔的查询级衰减控制。",
+          "arxivUrl": "https://arxiv.org/abs/2612.49109",
+          "pdfUrl": "https://arxiv.org/pdf/2612.49109.pdf",
+          "takeaway": "让查询自己决定衰减多少，长上下文召回与外推可以同时拿到，代价仅 0.1% 参数。",
+          "keyExperiment": "16 倍训练长度困惑度不退化，128K RULER 召回超过最强基线两倍以上。",
+          "index": 7
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "WaveFit: Wave-Aware Split Selection for INT4 KV-Cache Decode Attention",
+          "score": 4.4,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2026-12-31",
+          "authors": "Hung-Wei Lai, Chih-Chung Hsu",
+          "institutions": "National Yang Ming Chiao Tung University",
+          "abstract": "把 KV 缓存量化到 4 位可显著减少大模型解码的访存流量，但实际加速取决于 GPU 如何分配工作到各序列。在混合序列长度的大批量下，现有内核常把线程块限制在单个执行波内，限制了长序列并行度，短序列完成后 GPU 大量空闲。本文提出 WaveFit，一种自适应批量序列长度的 INT4 解码注意力内核。它用更小的线程块使 NVIDIA H200 上可并发执行的块数翻倍；其波感知切分选择为更长序列分配更多块，并预测额外并行度何时抵得过额外波与归约开销。在 94 个大批量批次上，WaveFit 相比 FOSCAR 取得 2.87 倍中位内核加速，有效 KV 带宽中位数从 1.56 提升到 3.89 TB/s。消融显示波感知切分贡献大部分收益：仅内核带来 1.10 倍，加上切分策略后累计 2.62 倍。在 vLLM 中，长上下文占满 KV 缓存时吞吐是 FOSCAR 的 1.65-1.85 倍。",
+          "contributions": [
+            "指出混合长度大批量下 INT4 注意力受限于单波执行，线程块数与长序列切分不足是主要瓶颈。",
+            "提出 WaveFit 内核：更小线程块 + 波感知切分选择，按序列长度自适应分配并发块数。",
+            "把波感知切分做成可预测代价的决策规则，并集成进 vLLM 验证端到端收益。"
+          ],
+          "conclusions": [
+            "波感知切分是主要收益来源（累计 2.62 倍中 1.10→2.62），说明调度决策比内核本身更关键。",
+            "在长上下文占满 KV 缓存的现实负载下，端到端吞吐仍保留 1.65-1.85 倍提升。"
+          ],
+          "experiments": [
+            "94 个混合长度大批量上中位内核加速 2.87 倍（对比 FOSCAR）。",
+            "有效 KV 带宽中位数从 1.56 TB/s 提升到 3.89 TB/s。",
+            "vLLM 集成后长上下文占满 KV 缓存时吞吐为 FOSCAR 的 1.65-1.85 倍。"
+          ],
+          "significance": "把“执行波”这一硬件调度事实纳入注意力内核设计，给出了 INT4 KV 解码的可观端到端收益。",
+          "arxivUrl": "https://arxiv.org/abs/2612.48034",
+          "pdfUrl": "https://arxiv.org/pdf/2612.48034.pdf",
+          "takeaway": "INT4 KV 解码的瓶颈是波内并行度：给长序列多切块并预测波开销，可让带宽从 1.56 冲到 3.89 TB/s。",
+          "keyExperiment": "中位内核加速 2.87 倍、有效带宽 1.56→3.89 TB/s，vLLM 吞吐 1.65-1.85 倍。",
+          "index": 8
+        },
+        {
+          "title": "SingVL-S1: Unified Multimodal Decision Models with Efficient Shared-Prefix Parallel Inference",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.AI",
+          "date": "2026-12-31",
+          "authors": "SingVL Team",
+          "institutions": "Ant Group",
+          "abstract": "大模型擅长生成，但用于频繁结构化决策时自回归解码效率低。构建统一多模态决策模型有两个挑战：双向决策精度与共享前缀效率的权衡，以及把文本推理与视觉理解统一进单一模型。本文提出 SingVL-S1，开源 4B 与 27B 多模态决策模型，把 Choice、Noul、Score 统一为单 token 预测。训练用 920 万文本与 550 万多模态样例并递归改进数据，再用 sample-train-merge 范式整合文本与视觉。单问题用双向注意力，多共享前缀问题切到 RI-Mask 并行执行，一次前向答多题。4B 在决策指数上文本 59.35、视觉 71.18，超最强 4B 视觉基线 3.3 分，五个公开基准平均 78.47 分第一。1 万 token、十问下，RI-Mask 中位时延从 2452.4 ms 降到 1061.1 ms，比前缀缓存批处理快 2.31 倍、比串行快 9.13 倍。",
+          "contributions": [
+            "把 Choice/Noul/Score 统一为单 token 预测，提出 4B 与 27B 的多模态决策模型族。",
+            "提出 RI-Mask 共享前缀并行推理：逻辑位置对齐 + 分支状态隔离，一次前向回答多个问题。",
+            "用 sample-train-merge 范式与两阶段注意力训练融合文本推理与视觉理解能力。"
+          ],
+          "conclusions": [
+            "多问题共享前缀场景下，共享前缀并行执行可同时保证精度与大幅降低时延。",
+            "统一为单 token 决策后，小参数模型在文本与视觉决策基准上均达到同规模 SOTA。"
+          ],
+          "experiments": [
+            "SingVL-S1 4B 决策指数：文本 59.35、视觉 71.18，超最强 4B 视觉基线 3.3 分。",
+            "五个外部公开基准平均 78.47 分排名第一。",
+            "1 万 token 上下文十个问题：中位时延 2452.4→1061.1 ms，比前缀缓存批处理快 2.31 倍、比串行快 9.13 倍。"
+          ],
+          "significance": "把“决策型多模态模型”做成单 token 预测架构，并用共享前缀并行推理解决高频调用效率问题。",
+          "arxivUrl": "https://arxiv.org/abs/2612.47735",
+          "pdfUrl": "https://arxiv.org/pdf/2612.47735.pdf",
+          "takeaway": "共享前缀多问题不必串行：RI-Mask 一次前向即可并行作答，时延降 2.3-9.1 倍。",
+          "keyExperiment": "4B 模型决策指数 59.35/71.18 双 SOTA，RI-Mask 时延 2452.4→1061.1 ms。",
+          "index": 9
+        },
+        {
+          "title": "Characterizing and Predicting Stage Contention in Heterogeneous Vision-Language-Action Serving",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.DC",
+          "date": "2026-12-31",
+          "authors": "Jiyoung Jeong, Yelim Han, Sanghyeon Lee, Hongbeen Kim, Jaehyuk Huh",
+          "institutions": "KAIST",
+          "abstract": "机器人工厂把异构视觉-语言-动作（VLA）推理卸载到共享多 GPU 服务器，并受严格时延 SLO 约束。逐阶段串行执行会浪费流式多处理器并使紧急请求排队；把异构阶段重叠执行虽能回收空闲 GPU 算力，却会在大量组合上引入难以穷举刻画的不对称干扰。本文对 VLA 服务的刻画发现：当多个阶段在 CUDA 流优先级下并发时，这种干扰可以分解为各阶段自身的属性。基于此提出 ROCADE，一个多 GPU 服务系统：它用小参考池校准每个阶段，以预测未见重叠组合的减速比，从而指导跨 GPU 分发与优先级感知的阶段调度。在两代数据中心 GPU 与异构多模型集群上，ROCADE 在满足各变体时延 SLO 的前提下服务的机器人数最高达到最强基线的 2.62 倍。",
+          "contributions": [
+            "刻画多阶段 VLA 推理在 CUDA 流优先级下并发时的干扰，发现其可分解为逐阶段属性。",
+            "提出 ROCADE：用小参考池校准各阶段，预测未见重叠组合的减速比，指导跨 GPU 分发。",
+            "实现优先级感知的阶段调度，在两代数据中心 GPU 上验证端到端 SLO 达成。"
+          ],
+          "conclusions": [
+            "异构阶段重叠执行的不对称干扰可预测，因而无需穷举 profiling 即可做调度决策。",
+            "跨 GPU 分发与优先级感知调度结合，可在同等时延 SLO 下显著提高服务容量。"
+          ],
+          "experiments": [
+            "满足各变体时延 SLO 的前提下服务的机器人数最高为最强基线的 2.62 倍。",
+            "评估覆盖两代数据中心 GPU 与异构多模型集群。",
+            "通过小参考池校准即可外推到未见阶段重叠组合。"
+          ],
+          "significance": "给多模型异构 serving（VLA）提供了可预测干扰的调度框架。",
+          "arxivUrl": "https://arxiv.org/abs/2612.47940",
+          "pdfUrl": "https://arxiv.org/pdf/2612.47940.pdf",
+          "takeaway": "异构阶段干扰可分解为逐阶段属性，用小参考池校准后即可预测调度，服务容量最高 2.62 倍。",
+          "keyExperiment": "满足时延 SLO 下服务机器人数最高达最强基线 2.62 倍。",
+          "index": 10
+        }
+      ]
+    }
+  ]
+}
