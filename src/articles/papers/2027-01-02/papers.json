@@ -1,0 +1,343 @@
+{
+  "date": "2027-01-02",
+  "title": "2027-01-02 论文精选",
+  "lede": "今日从 433 篇候选中选出 10 篇：AI Infra 聚焦 MoE 分离部署的跨池激活压缩、agent 会话语义调度、混合线性注意力的早退 prefill 与 MoE 精确梯度累积；Algorithms 覆盖 schema 感知投机解码、自我批评强化学习与全模态 agent RL；Architecture 带来局部注意力的精确依赖锥 prefill、统一内存 Blackwell 上的渐进位平面 FP4 与面板级光互连计算基底。",
+  "stats": {
+    "selected": 10,
+    "channels": 3,
+    "candidates": 433
+  },
+  "channels": [
+    {
+      "name": "AI Infra",
+      "countText": "4 篇推荐"
+    },
+    {
+      "name": "Algorithms",
+      "countText": "3 篇推荐"
+    },
+    {
+      "name": "Architecture",
+      "countText": "3 篇推荐"
+    }
+  ],
+  "channelGroups": [
+    {
+      "channel": "AI Infra",
+      "countText": "4 篇推荐",
+      "papers": [
+        {
+          "title": "Share the Cache, Rewrite the State: Early-Exit Prefill for Hybrid Linear-Attention LLMs",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.CL",
+          "date": "2027-01-01",
+          "authors": "Yunjia Xi, Di Yin, Qiang Lin",
+          "institutions": "Tencent Youtu Lab",
+          "abstract": "混合线性注意力模型用线性注意力层替换大部分全注意力层以压缩解码期 KV cache 显存，但长上下文 prefill 仍需把每个 prompt token 送过全部层。跨层缓存共享可以让 prefill 在中间层提前退出，但现有设计只针对全注意力或稀疏注意力模型；在混合线性注意力骨干上直接共享循环状态会显著掉点，因为全注意力层的双线性读出可用查询与输出投影吸收跨层 KV 差异，而线性注意力状态是有损压缩，被丢弃的信息无法在读出端恢复。为此作者提出 HyBridge：全注意力层共享 KV cache，线性注意力层独立重写自身状态，从而在分割点提前退出 prefill 并将 KV cache 减半，并在 SGLang 中实现了早退 prefill 引擎。",
+          "contributions": [
+            "指出跨层缓存共享不能直接用于混合线性注意力模型：线性注意力状态是有损压缩，共享会丢失无法恢复的信息。",
+            "提出 HyBridge：全注意力层共享 KV cache、线性注意力层独立重写状态，在分割点早退 prefill 并砍半 KV cache。",
+            "在 SGLang 中实现早退 prefill 引擎，覆盖 1B 到 32B 多个模型规模。"
+          ],
+          "conclusions": [
+            "在 1M 上下文下 prefill 加速 1.95 倍，在线服务吞吐提升 1.83 倍。",
+            "1B-9B 四个规模上语言建模 loss 低于等算力基线，通用与长上下文基准持平或更优，且可扩展到 32B。"
+          ],
+          "experiments": [
+            "1M 上下文 prefill 加速 1.95 倍，在线服务吞吐提升 1.83 倍。",
+            "1B-9B 四个规模上 loss 低于等算力基线，在通用与长上下文基准上持平或更好。",
+            "扩展至 32B 模型仍保持一致的 loss 与下游任务收益。"
+          ],
+          "significance": "为混合线性注意力架构找到了一条兼顾质量的长上下文 prefill 加速路线。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50393",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50393.pdf",
+          "index": 1,
+          "takeaway": "全注意力层共享 KV、线性层重写状态，早退 prefill 提速 1.95 倍。",
+          "keyExperiment": "1M 上下文下 prefill 加速 1.95 倍，在线服务吞吐提升 1.83 倍。"
+        },
+        {
+          "title": "Timetable: Serving LLM Agents with Efficiency Contexts",
+          "score": 4.5,
+          "channel": "AI Infra",
+          "category": "cs.OS",
+          "date": "2027-01-01",
+          "authors": "Yi Chen, Kaiming Wang, Mengze Tang, Youshan Miao, Fan Yang, Jing Liu, Peng Huang",
+          "institutions": "University of Michigan, Tsinghua University, University of Wisconsin–Madison, Microsoft Research",
+          "abstract": "LLM agent 已从短流程的固定工具调用转向长时程会话，回合之间动作会在 GPU 显存留下空闲 KV cache，而其他会话仍在排队，服务系统因此在前缀命中率与并发度之间面临依赖暂停时长的两难。现有系统缺少暂停可见性，只能按最近使用驱逐缓存来接纳等待请求，并发虽高却牺牲命中率与延迟；按动作类型估计暂停的 action-aware 系统又会在新组合命令与依赖状态的重复执行上失手。作者提出 Timetable，围绕“效率上下文”（eCtx）抽象构建：eCtx 是 agent 不可见的影子上下文，原地复用会话上下文并追加已观测到的动作耗时作为环境反馈，让写出该动作的模型直接估计暂停时长，再配合连续、块粒度的延迟写回或驱逐决策与缓存感知调度。",
+          "contributions": [
+            "揭示 agent 会话暂停时长是 KV cache 并发与命中率权衡的关键，并提出 agent 不可见的影子上下文 eCtx 来估计动作耗时。",
+            "把暂停估计与块粒度延迟写回/驱逐决策、缓存感知调度结合，形成完整的 agent 服务系统。",
+            "在 vLLM 上跨三个 agent、两套基准验证，无需修改 agent 本身。"
+          ],
+          "conclusions": [
+            "eCtx 将按时长加权的排序倒置减少 1.9 至 4.3 倍。",
+            "相比最强基线吞吐最高提升 2.1 倍（带 KV 卸载时 1.8 倍），竞争下的 90 分位首响应时间降低 2 倍至 10 倍以上。"
+          ],
+          "experiments": [
+            "eCtx 将按时长加权的动作排序倒置减少 1.9 至 4.3 倍。",
+            "vLLM 上最高达最强基线 2.1 倍吞吐（KV 卸载下 1.8 倍）。",
+            "竞争场景下 90 分位首响应时间降低 2 倍至 10 倍以上，同时保持 agent 行为不变。"
+          ],
+          "significance": "把 agent 服务的暂停可预测性变成可调度资源，显著缓解缓存与并发之争。",
+          "arxivUrl": "https://arxiv.org/abs/2612.49771",
+          "pdfUrl": "https://arxiv.org/pdf/2612.49771.pdf",
+          "index": 2,
+          "takeaway": "用影子上下文预测 agent 暂停时长，vLLM 吞吐提升 2.1 倍。",
+          "keyExperiment": "vLLM 上吞吐达最强基线 2.1 倍，p90 首响应时间降低 2-10 倍以上。"
+        },
+        {
+          "title": "Tangra: Adaptive Bidirectional Activation Compression for Attention-FFN Disaggregated MoE Serving",
+          "score": 4.4,
+          "channel": "AI Infra",
+          "category": "cs.DC",
+          "date": "2027-01-01",
+          "authors": "Johnson Umeike, Lindsey Song, Shubh Sharma, Bahar Asgari",
+          "institutions": "University of Maryland",
+          "abstract": "注意-FFN 分离（AFD）将 MoE 模型的注意力与 FFN 放到不同 GPU 池执行，每层都要把激活送到 FFN 池、再把专家输出送回，跨池通信成为瓶颈。现有激活压缩方案或只压缩前向路径、或使用单一静态精度，浪费了两类机会：前向与返回方向对量化误差的容忍度并不对称，且 decode 步与混合步之间的边界载荷大小波动可达 32 倍。作者提出 Tangra：Riptide 双向边界编解码器可分别为前向与返回配置精度，将编解码融合进已有的残差加与 RMSNorm 内核，并把 Hadamard 旋转的逆一次性折叠进 FFN 输入权重，实现无可测量开销的逐步骤精度切换；在线速率控制器按步分桶剖析延迟，在用户给定的质量预算内选择延迟最小的精度组合。",
+          "contributions": [
+            "刻画 AFD 边界的双向流量不对称性与 32 倍载荷波动，说明静态单精度压缩无法吃满收益。",
+            "提出 Riptide 双向边界编解码器：独立配置前向/返回精度，融合进残差加与 RMSNorm 内核，Hadamard 旋转折叠进 FFN 权重实现零开销切换。",
+            "设计按步分桶的在线速率控制器，在质量预算约束下动态选择精度对。"
+          ],
+          "conclusions": [
+            "固定精度 Riptide 相比 BF16 中位 TPOT 最高快 2.2 倍、输出吞吐最高 2.03 倍，多数设置下精度无统计显著下降。",
+            "相比 DeepEP 仅前向 FP8 编解码，8 bit 下 TPOT 再降 1.42 倍、6 bit 下 1.76 倍。"
+          ],
+          "experiments": [
+            "相比 BF16，中位 TPOT 最高降低 2.2 倍，输出 token 吞吐最高提升 2.03 倍。",
+            "相比 DeepEP 前向 FP8 编解码，8 bit 下 TPOT 降低 1.42 倍，6 bit 下 1.76 倍。",
+            "DS-MoE-16B 生产对话轨迹上，速率控制器延迟与固定 6 bit 相差 4% 以内，校准后的质量代价降低 7.8 倍。"
+          ],
+          "significance": "把 MoE 分离部署的跨池通信从固定开销变成可按步自适应压缩的变量。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50965",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50965.pdf",
+          "index": 3,
+          "takeaway": "双向自适应激活压缩，MoE 分离部署 TPOT 降 2.2 倍。",
+          "keyExperiment": "相比 BF16 中位 TPOT 降低 2.2 倍、吞吐提升 2.03 倍；对 DeepEP FP8 快 1.42-1.76 倍。"
+        },
+        {
+          "title": "Two Vectors per Token: Exact Gradient Accumulation for Mixture-of-Experts",
+          "score": 4.1,
+          "channel": "AI Infra",
+          "category": "cs.LG",
+          "date": "2027-01-01",
+          "authors": "Weiye Yuan, Xue Yuan, Zishuo Guo",
+          "institutions": "Beijing Jiaotong University",
+          "abstract": "MoE 模型每个 token 只路由到少数专家，但常规训练仍要为全部专家保存梯度。作者追问：在微批之间究竟必须保留什么才能恢复精确梯度？在 SwiGLU 层中，被选中的专家共享同一个 token 输入，并接收同一输出梯度的缩放副本，因此 FactorGrad 每层每个 token 只存这两个向量，外加路由选择与路由权重，再逐层重建梯度。作者对单层、输入与输出梯度独立变化的情形证明了匹配的下界：在给定路由条件且对几乎所有专家权重，任何精确且局部 Lipschitz 的解码器至少需要与这两个向量相同数量的实数坐标。文中还给出用于精确裁剪的变体。",
+          "contributions": [
+            "发现 MoE 梯度累积中只需保留每 token 的两个向量加路由信息，即可逐层精确重建梯度。",
+            "给出匹配的理论下界，证明该存储量在精确、本地 Lipschitz 解码器类中最优。",
+            "提出面向精确裁剪的变体，在单卡上完成 30B 级 MoE 微调。"
+          ],
+          "conclusions": [
+            "标准稠密累积的增量 GPU 显存最高可达该方法的 6.8 倍。",
+            "轻量变体相比双槽 pinned CPU 卸载平均快 2.45 倍，步骤末进程峰值内存降低 59 GiB，GSM8K 精度持平在 94.17%。"
+          ],
+          "experiments": [
+            "稠密梯度累积的增量 GPU 显存消耗最高是该方法的 6.8 倍。",
+            "单 GPU 上 Qwen3-30B 微调（4 个 512 token 微批），相比双槽 pinned CPU 卸载平均加速 2.45 倍。",
+            "步骤末峰值进程内存减少 59 GiB，两者 GSM8K 平均精度同为 94.17%。"
+          ],
+          "significance": "把 MoE 训练梯度显存的增长量从“按专家数”改写为“按 token 数”。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50278",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50278.pdf",
+          "index": 4,
+          "takeaway": "MoE 梯度累积只需每 token 两个向量，精确且省 59 GiB 内存。",
+          "keyExperiment": "单卡微调 Qwen3-30B 比 CPU 卸载快 2.45 倍，峰值内存降 59 GiB。"
+        }
+      ]
+    },
+    {
+      "channel": "Algorithms",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "DChord: Schema-Aware Speculative Decoding for Structured Generation",
+          "score": 4.3,
+          "channel": "Algorithms",
+          "category": "cs.AI",
+          "date": "2027-01-01",
+          "authors": "Yushan Huang, Yixiao Teng, Yun Li, Lejing Zhang, Tianyu Liu, Xu Lin",
+          "institutions": "Huawei Technologies, University of Science and Technology of China, Tsinghua University",
+          "abstract": "agent 与具身系统越来越多依赖大模型做结构化生成，例如信息抽取、工具调用与动作指令；同一任务的请求常共享预定义的字段名、字段顺序与序列化格式，只有字段值依赖输入。现有面向结构化生成的投机解码方法通常草拟完整的序列化 token 序列，把预测位置浪费在 schema 已决定的结构 token 上，带来本可避免的拒绝。作者提出 DChord，包含两个组件：PairDraft 只在解码状态编码器条件下预测字段值与结束标记，由成对状态机跟踪当前位置并在预测边界注入 schema 决定的结构以重建完整草稿；PairCut 在并发服务时把 schema 决定的结构视为确定项参与验证，以极小额外目标开销提高接受长度。",
+          "contributions": [
+            "指出结构化生成中 schema 决定的结构 token 不应占用投机预测位置，从草拟与验证两端重新设计投机解码。",
+            "提出 PairDraft：解码状态编码器 + 成对状态机，只预测字段值与结束标记并自动补全结构。",
+            "提出 PairCut：验证时把 schema 结构视为确定项，提高接受长度且几乎不增加目标侧延迟。"
+          ],
+          "conclusions": [
+            "在四个 schema 决定任务上，并发 16 时吞吐相比自回归最高提升 3.63 倍，比最强竞品投机方法高 1.63 倍。",
+            "在 Qwen3.5-4B、Qwen3.6-35B-A3B、Gemma4-12B 三种模型上均一致有效。"
+          ],
+          "experiments": [
+            "并发 16 时相比自回归解码吞吐最高提升 3.63 倍。",
+            "相比最强对比投机解码方法吞吐最高提升 1.63 倍。",
+            "在 Qwen3.5-4B、Qwen3.6-35B-A3B、Gemma4-12B 及四个结构化任务上验证。"
+          ],
+          "significance": "为 agent/工具调用这类高占比的结构化生成场景提供了专用投机解码加速。",
+          "arxivUrl": "https://arxiv.org/abs/2612.49951",
+          "pdfUrl": "https://arxiv.org/pdf/2612.49951.pdf",
+          "index": 5,
+          "takeaway": "只预测字段值、让 schema 结构自动补全，结构化生成吞吐最高快 3.63 倍。",
+          "keyExperiment": "并发 16 时相比自回归吞吐最高提升 3.63 倍，比最强投机基线高 1.63 倍。"
+        },
+        {
+          "title": "Self-Critic Reinforcement Learning: Learning to Critique Transfers to Generation",
+          "score": 4.2,
+          "channel": "Algorithms",
+          "category": "cs.CL",
+          "date": "2027-01-01",
+          "authors": "Jun Qin, Moustafa Alzantot, Zhen Lin, Chu-Cheng Lin, Yunting Song",
+          "institutions": "Google",
+          "abstract": "大模型后训练通常依赖更强教师模型、奖励模型或输出验证器等外部监督信号。本文追问：单个模型 πθ 能否依据一组定义明确的评分细则来评判自身输出质量，从而驱动自我改进？作者提出 Self-Critic Reinforcement Learning，一个在结构化细则批评上在线训练 πθ 的框架，可以只训练批评模式（答案无梯度），也可以与在策略答案生成联合训练。观察发现，仅在批评任务上训练就能直接转化为推理时的质量提升；该迁移收益在多个留出评测集上成立，且在偏好对齐与多跳问答上，批评式训练与更强监督方法相比也表现稳健。",
+          "contributions": [
+            "提出 Self-Critic RL：仅用结构化细则的自我批评信号驱动后训练，不需要教师模型、奖励模型或金标答案。",
+            "展示批评能力的提升可直接迁移到生成质量，且支持 critic-only 与联合 on-policy 两种模式。",
+            "在数学、开放式偏好对齐、多跳问答三类任务及多个留出基准上验证迁移性。"
+          ],
+          "conclusions": [
+            "Qwen3-1.7B 在无参考答案、答案 token 无梯度下 AIME 2024-2026 准确率从 41.3% 提升到 47.2%，真值 GRPO 反而无增益。",
+            "HelpSteer2 上 critic-only 达到 DPO 水平，MT-Bench Coding 更优，服务端 token 少 15-17%。"
+          ],
+          "experiments": [
+            "Qwen3-1.7B 的 AIME 2024-2026 准确率从 41.3% 提升至 47.2%，且未使用参考答案或答案 token 梯度。",
+            "偏好对齐上达到 DPO 质量，服务 token 减少 15-17%，Gemma-4-E2B-it 可见答案缩短 10.3-11.5%。",
+            "多跳问答上 critic-only 在短上下文无金标时与监督 GRPO 持平。"
+          ],
+          "significance": "把“自我批评”变成无需外部监督的通用后训练信号，降低 RLHF 依赖。",
+          "arxivUrl": "https://arxiv.org/abs/2612.49345",
+          "pdfUrl": "https://arxiv.org/pdf/2612.49345.pdf",
+          "index": 6,
+          "takeaway": "只训练模型按细则自我批评，就能迁移为生成能力提升，AIME +5.9 点。",
+          "keyExperiment": "Qwen3-1.7B AIME 2024-2026 从 41.3% 提升至 47.2%（无参考答案与答案 token 梯度）。"
+        },
+        {
+          "title": "OmniPlex-RL: Context Compaction for Native Omni-Modal Agentic Reinforcement Learning",
+          "score": 4.0,
+          "channel": "Algorithms",
+          "category": "cs.LG",
+          "date": "2027-01-01",
+          "authors": "Haoran Luo, Shangyang Wu, Ziyue Zhu, Qika Lin, Jiapu Wang, Siqiang Luo, Luu Anh Tuan",
+          "institutions": "Nanyang Technological University, Beijing University of Posts and Telecommunications, National University of Singapore, Nanjing University of Science and Technology, VinUniversity",
+          "abstract": "全模态 agent 需要从文本语料、知识库、长文档与音视频流中读取原始像素、页面、帧与声音来回答问题。现有方法用主动感知与强化学习改进“看什么”、用上下文压缩改进“留什么”，但仍面临三重困难：调用预算未用完上下文窗口已饱和、压缩丢失证据、跨折的信用分配难以进行。作者提出 OmniPlex-RL，一个用单次 rollout 强化学习训练的原生全模态 agent：在上下文窗口填满前用分段机制压缩上下文，把每次观测存入全模态超图记忆并附带可重开原始媒体的调用，每个分段作为独立样本、按模态使用移动批基线来训练。",
+          "contributions": [
+            "提出分段式上下文压缩：在窗口饱和前压缩，缓解调用预算与窗口容量的错配。",
+            "设计全模态超图记忆，为每条观测保留可重开原始媒体的调用，避免压缩丢证据。",
+            "以单次 rollout 强化学习按段训练，并按模态使用移动批基线处理信用分配。"
+          ],
+          "conclusions": [
+            "在 12 个文本、多模态与全模态基准（其中 5 个为留出）上全部领先，平均 F1 27.0。",
+            "比 8 个基线中最强者高出 4.5 个 F1 点。"
+          ],
+          "experiments": [
+            "12 个基准全部排名第一，平均 F1 27.0。",
+            "比 8 个对比基线中最强方法高 4.5 个 F1 点。",
+            "其中 5 个基准完全留出训练未见。"
+          ],
+          "significance": "把上下文压缩从推理技巧变成可训练的策略组件，覆盖文本-图像-音视频统一 agent。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50992",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50992.pdf",
+          "index": 7,
+          "takeaway": "分段压缩 + 超图记忆 + 单次 rollout RL，12 个全模态基准全领先。",
+          "keyExperiment": "12 个基准平均 F1 27.0，比最强基线高 4.5 点。"
+        }
+      ]
+    },
+    {
+      "channel": "Architecture",
+      "countText": "3 篇推荐",
+      "papers": [
+        {
+          "title": "Cache Complete Cone Prefill for Local-Attention Decoders",
+          "score": 4.1,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2027-01-01",
+          "authors": "Zhaoyun Chen, Kehan Liu, Li Ao, Yiyang Liu, Xianquan Yan",
+          "institutions": "National University of Singapore",
+          "abstract": "prefill 处理提示并直接决定首 token 延迟。在采用局部注意力的解码器中，一部分 prefill 计算既不影响下一个 token，也不影响之后任何 token。作者提出 Cache Complete Cone Prefill（C3P），一种免训练、免校准的加速器，保留预训练权重与原生解码接口：它从请求的 logits 与后续解码会读取的缓存状态反向追踪依赖，只执行由此形成的锥内计算，并证明其在实数运算下精确复现结果，且在仅删除原始操作的调度中是最小的。作者给出每层需要处理的 token 位置闭式表达，说明提示长度、注意力窗口与模型深度如何决定可节省的计算量。",
+          "contributions": [
+            "提出 C3P：从请求 logits 与缓存状态反向追踪依赖锥，只执行与输出相关的 prefill 计算，免训练免校准。",
+            "证明该方法在实数下精确、且在所有只做删除的调度中计算量最小，并给出每层需处理位置的闭式解。",
+            "讨论精确方法何时无法再减少存储的边界条件，并接入 vLLM 服务栈。"
+          ],
+          "conclusions": [
+            "A100 上 BF16 Mistral-7B prefill 延迟比已做末层切片的 FlashAttention-2 基线再降最多 10.6%。",
+            "收益在 vLLM 中保持，并随提示长度在混合模型与 MoE 模型上增长。"
+          ],
+          "experiments": [
+            "A100 上 Mistral-7B BF16 prefill 延迟较 FlashAttention-2（含末层切片）基线降低最多 10.6%。",
+            "在 vLLM 服务引擎内同样获得收益。",
+            "在混合模型与 MoE 模型上收益随提示长度增长。"
+          ],
+          "significance": "证明局部注意力解码器存在可证明精确且极小的 prefill 计算裁剪空间。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50232",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50232.pdf",
+          "index": 8,
+          "takeaway": "仅计算影响输出的依赖锥，局部注意力 prefill 再降 10.6% 延迟且精确无损。",
+          "keyExperiment": "A100 上 Mistral-7B prefill 延迟较 FlashAttention-2 基线降低最多 10.6%。"
+        },
+        {
+          "title": "MXFP4-BP211: Zero-Overhead Progressive Bit-Plane Decomposition for Per-Request Precision Scaling on Unified-Memory Blackwell MoEs",
+          "score": 4.2,
+          "channel": "Architecture",
+          "category": "cs.LG",
+          "date": "2027-01-01",
+          "authors": "Eduardo Fonseca",
+          "institutions": "Aboard AI, Inc.",
+          "abstract": "在统一内存工作站集群上服务万亿参数 MoE 模型会遇到带宽与精度的尖锐矛盾：以 Kimi-K3.1-Pro（2.78T 总参、104B 激活、1.35TiB 原生 MXFP4 专家）为例，过半路由专家驻留在主机内存并须经 NVLink-C2C 流式读取。作者审计 96 个真实专家（3.17B 权重），测得块 32 无损条件熵下限为 3.64 bpw，排除了无损 2-3 bit 压缩的可能，而双副本存储又会撑爆主机内存。为此提出 MXFP4-BP211：渐进位平面布局与寄存器级解包原语，按请求提供 2/3/4 bit 精度，不增加 RAM、磁盘与 CUDA graph 开销，仅用 0.52MiB HBM 存放每模式缩放系数。",
+          "contributions": [
+            "实测统一内存 MoE 的无损压缩下限（3.64 bpw），指出双副本方案不可行，并给出渐进位平面布局。",
+            "实现零额外内存/存储的寄存器级解包原语，经 SWAR 操作直接送入 Blackwell FP4 Tensor Cores。",
+            "在双 GB300 上端到端部署 2.78T MoE，给出逐请求精度伸缩的实际收益。"
+          ],
+          "conclusions": [
+            "双 GB300 服务 Kimi-K3.1-Pro 时，冷启动 64K prefill 提速 64.9%（balanced）与 81.0%（fast），冷 TTFT 降低 2.07 倍。",
+            "fast 模式（2.04 bpw）在 GB300 NVLink-C2C 上达 1.94 倍，RTX PRO 6000 PCIe Gen5 上 1.979 倍。"
+          ],
+          "experiments": [
+            "双 GB300 服务 2.78T 模型：冷 64K prefill 提升 64.9%/81.0%，冷 TTFT 快 2.07 倍。",
+            "fast 模式在 GB300 NVLink-C2C 上达 1.94 倍、RTX PRO 6000 上 1.979 倍。",
+            "balanced 模式（3.04 bpw）相对独立 3-bit 方案 L2 误差降低 7.3%。"
+          ],
+          "significance": "在统一内存 Blackwell 系统上打通了 MoE 专家随请求精度伸缩的实用路径。",
+          "arxivUrl": "https://arxiv.org/abs/2612.50342",
+          "pdfUrl": "https://arxiv.org/pdf/2612.50342.pdf",
+          "index": 9,
+          "takeaway": "渐进位平面让 2.78T MoE 在双 GB300 上按请求 2/3/4 bit 切换，prefill 提速最高 81%。",
+          "keyExperiment": "双 GB300 部署 2.78T Kimi-K3.1-Pro，冷 64K prefill 提升 64.9%-81.0%，TTFT 快 2.07 倍。"
+        },
+        {
+          "title": "PanAgretti: A Panel-Scale Computing Substrate for Agentic AI Serving",
+          "score": 3.9,
+          "channel": "Architecture",
+          "category": "cs.AR",
+          "date": "2027-01-01",
+          "authors": "Tianqi Zhang, Jason Kong, Ryan Baum, Benjamin Scott, Yuyang Wang, Yue Pan, Junda Chen, Chien-Yi Yang, Mingu Kang, Alex Meng, Keren Bergman, Tajana Rosing",
+          "institutions": "University of California San Diego, Columbia University, University of Connecticut",
+          "abstract": "agentic LLM 服务需要不断增长的模型权重容量与会话状态容量，同时维持低响应延迟，这要求更大的集成面积与跨全域的高效通信。作者提出 PanAgretti，一种在 600mm×600mm 玻璃面板上集成计算与内存资源的异构架构，为 prefill 与解码设置专门节点，并协同设计无交换机的全互连光数据链路与路由感知的供电方案，在提供低延迟高带宽的同时按路由校准发射功率以降低激光源功耗；面板级优化的会话恢复与动态会话重平衡可加速 KV cache 迁移并应对负载变化。",
+          "contributions": [
+            "提出面板级（600mm×600mm 玻璃基板）异构计算-内存集成架构，prefill 与 decoding 节点分离。",
+            "协同设计无交换机全互连光链路与路由感知功率供给，兼顾带宽、延迟与激光功耗。",
+            "加入面板优化的会话恢复与动态会话重平衡机制，加速 KV cache 迁移与负载均衡。"
+          ],
+          "conclusions": [
+            "解码速度相较基于 NVLink 的系统最高提升 7.7 倍。",
+            "相较晶圆级硅中介层系统提升 2.3 倍。"
+          ],
+          "experiments": [
+            "相比基于 NVLink 的系统解码加速最高 7.7 倍。",
+            "相比晶圆级硅中介层系统解码加速 2.3 倍。"
+          ],
+          "significance": "探索以光互连面板级集成满足 agentic 服务对容量与延迟的双重需求。",
+          "arxivUrl": "https://arxiv.org/abs/2612.49614",
+          "pdfUrl": "https://arxiv.org/pdf/2612.49614.pdf",
+          "index": 10,
+          "takeaway": "600mm 玻璃面板 + 无交换光互连，agentic 服务解码加速 7.7 倍。",
+          "keyExperiment": "相对 NVLink 系统解码加速 7.7 倍，相对晶圆级硅中介层系统 2.3 倍。"
+        }
+      ]
+    }
+  ]
+}
